@@ -50,6 +50,15 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 		option.displayFormat = '%vK';
 		addOption(option);
 
+		var option:Option = new Option('Mania Şerit Düzeni',
+			'Mania chart\'larındaki şeritlerin nasıl okunacağını belirler.\nOtomatik: chart 2N şeridin tamamını kullanıyorsa sıralı, ekstra tuşları 8+ şeridine koyuyorsa klasik düzen seçilir.',
+			'maniaLaneMode',
+			STRING,
+			['auto', 'legacy', 'sequential']);
+		option.displayOptions = ['Otomatik', 'Klasik (0-3 / 4-7 / 8+)', 'Sıralı (0..N-1 / N..2N-1)'];
+		option.scrollSpeed = 1;
+		addOption(option);
+
 		var option:Option = new Option('Hayalet Vuruş',
 			'Aktif edildiğinde, vurulabilecek nota yokken tuşlara\nbasmanız miss sayılmaz.',
 			'ghostTapping',

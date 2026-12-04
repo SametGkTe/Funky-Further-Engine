@@ -2031,10 +2031,13 @@ class PlayState extends MusicBeatState
 			+ ' combo=' + combo
 			+ ' song=' + (PlayState.SONG != null ? PlayState.SONG.song : 'null'));
 
+		// ONEMLI: practice/botplay'de artik GONDERIM ATLANMIYOR.
+		// Istemci bayragi tek basina guvenilir degil; bu yuzden sunucu da
+		// p_practice / p_botplay / p_playback_rate alanlarini alip kaydi
+		// "unranked" olarak isaretliyor: UP yok, skor yok, seri bozulmuyor.
 		if (!allowSave)
 		{
-			trace('[LeaderboardAPI] SKIP: allowSave false');
-			return;
+			trace('[LeaderboardAPI] UNRANKED: practice/botplay - kayit gonderiliyor, sunucu UP vermeyecek');
 		}
 
 		if (!backend.AuthManager.isLoggedIn)
@@ -2065,7 +2068,10 @@ class PlayState extends MusicBeatState
 			submitPercent * 100,
 			ratingName,
 			songMisses,
-			combo
+			combo,
+			practiceMode,
+			botplay,
+			playbackRate
 		);
 	}
 

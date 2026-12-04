@@ -214,8 +214,13 @@ class NoteSplash extends FlxSprite
 		if (note != null)
 			noteData = note.noteData;
 
+		// Kolon numarası (0..N-1) → temel renk indeksi (0..3). Splash atlası
+		// 4 renk × maxAnims düzeninde olduğu için mania kolonları taşmaz.
+		var colorIndex:Int = Note.colorIndexForColumn(noteData);
 		if (randomize && maxAnims > 1)
-			noteData = noteData % Note.colArray.length + (FlxG.random.int(0, maxAnims - 1) * Note.colArray.length);
+			noteData = colorIndex + (FlxG.random.int(0, maxAnims - 1) * Note.COLOR_SLOTS);
+		else
+			noteData = colorIndex;
 
 		this.noteData = noteData;
 		var anim:String = playDefaultAnim();
@@ -224,7 +229,7 @@ class NoteSplash extends FlxSprite
 		if (config.allowRGB && ClientPrefs.data.shaders)
 		{
 			color = FlxColor.WHITE; // renklendirme shader üzerinden yapılır
-			Note.initializeGlobalRGBShader(noteData % Note.colArray.length);
+			Note.initializeGlobalRGBShader(noteData % Note.COLOR_SLOTS);
 			if (inEditor || (note == null || note.noteSplashData.useRGBShader) && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB))
 			{
 				if (workingPalette == null) workingPalette = new RGBPalette();
@@ -243,8 +248,8 @@ class NoteSplash extends FlxSprite
 						{
 							if (i > 2) break;
 
-							var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData % Note.colArray.length];
-							if (PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData % Note.colArray.length];
+							var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData % Note.COLOR_SLOTS];
+							if (PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData % Note.COLOR_SLOTS];
 
 							var rgb = colors[i];
 							if (rgb == null)
@@ -269,7 +274,7 @@ class NoteSplash extends FlxSprite
 							else if (i == 2) tempShader.b = color;
 						}
 					}
-					else tempShader.copyValues(Note.globalRgbShaders[noteData % Note.colArray.length]);
+					else tempShader.copyValues(Note.globalRgbShaders[noteData % Note.COLOR_SLOTS]);
 
 					if (note != null)
 					{
@@ -278,7 +283,7 @@ class NoteSplash extends FlxSprite
 						if (note.noteSplashData.b != -1) tempShader.b = note.noteSplashData.b;
 					}
 				}
-				else tempShader.copyValues(Note.globalRgbShaders[noteData % Note.colArray.length]);
+				else tempShader.copyValues(Note.globalRgbShaders[noteData % Note.COLOR_SLOTS]);
 			}
 		}
 		else if (config.allowRGB)
@@ -335,8 +340,8 @@ class NoteSplash extends FlxSprite
 	/** Shader kapalıyken uygulanacak hafif tint rengi (lane rengi). */
 	function splashTintColor(?note:Note):FlxColor
 	{
-		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData % Note.colArray.length];
-		if (PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData % Note.colArray.length];
+		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData % Note.COLOR_SLOTS];
+		if (PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData % Note.COLOR_SLOTS];
 		var tint:FlxColor = arr[0];
 		if (note != null)
 		{
@@ -447,7 +452,7 @@ class NoteSplash extends FlxSprite
 	function set_maxAnims(value:Int)
 	{
 		if (value > 0)
-			noteData = Std.int(FlxMath.wrap(noteData, 0, (value * Note.colArray.length) - 1));
+			noteData = Std.int(FlxMath.wrap(noteData, 0, (value * Note.COLOR_SLOTS) - 1));
 		else
 			noteData = 0;
 

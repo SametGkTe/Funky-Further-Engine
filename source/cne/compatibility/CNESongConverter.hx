@@ -327,8 +327,10 @@ class CNESongConverter
 
 			// CNE mania chart: oyuncu strumline'ında 4K üstü id varsa şarkı mania değerini bildirir
 			// (PlayState bu değeri görünce Mania Modu otomatik devreye girer)
-			var mania:Null<Int> = null;
-			if (maxPlayerId >= 4) mania = Std.int(Math.min(9, maxPlayerId + 1));
+			// Fork uyumu: kolon sayısı `keyCount` alanına yazılır (`mania` 0-indeksli
+			// olduğu için karışıklık çıkarıyordu)
+			var keyCount:Null<Int> = null;
+			if (maxPlayerId >= 4) keyCount = Std.int(Math.min(9, maxPlayerId + 1));
 
 			return {
 				song: songName,
@@ -343,7 +345,7 @@ class CNESongConverter
 				gfVersion: gfVersion,
 				stage: stageName,
 				format: 'psych_v1',
-				mania: mania
+				keyCount: keyCount
 			};
 		}
 		catch (e:Dynamic)

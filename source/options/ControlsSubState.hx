@@ -1,6 +1,7 @@
 package options;
 
 import backend.InputFormatter;
+import mania.ManiaLayout;
 import flixel.addons.display.FlxBackdrop;
 import flixel.addons.display.FlxGridOverlay;
 import objects.AttachedSprite;
@@ -17,11 +18,7 @@ class ControlsSubState extends MusicBeatSubstate
 
 	//Show on gamepad - Display name - Save file key - Rebind display name
 	var options:Array<Dynamic> = [
-		[true, 'NOTALAR'],
-		[true, 'Sol', 'note_left', 'Nota Sol'],
-		[true, 'Aşağı', 'note_down', 'Nota Aşağı'],
-		[true, 'Yukarı', 'note_up', 'Nota Yukarı'],
-		[true, 'Sağ', 'note_right', 'Nota Sağ'],
+		[true, 'NOTALAR'], // nota tuşları kolon sayısına göre buildManiaNoteOptions() ile eklenir
 		[true],
 		[true, 'ARAYÜZ'],
 		[true, 'Sol', 'ui_left', 'Arayüz Sol'],
@@ -113,10 +110,33 @@ class ControlsSubState extends MusicBeatSubstate
 		text.setScale(0.4);
 		add(text);
 
+		buildManiaNoteOptions();
 		createTexts();
 		
 		addTouchPad('NONE', 'B');
 	}
+
+	/**
+	 * Mania: nota tuşları kolon sayısına göre listelenir (Funkin-Psych-Online uyumu).
+	 * 4K'da klasik note_left/down/up/right, 5K+ için '7k_note_1' ... '7k_note_7'.
+	 * Kolon sayısı Ayarlar > Oynanış > Mania Modu'ndan değiştirilir.
+	 */
+	function buildManiaNoteOptions():Void
+	{
+		var keys:Array<String> = ManiaLayout.keysFor(getNoteKeyCount());
+		var insert:Array<Dynamic> = [];
+		for (i in 0...keys.length)
+			insert.push([true, 'Nota ' + (i + 1), keys[i], 'Nota ' + (i + 1)]);
+
+		for (i in 0...insert.length)
+			options.insert(1 + i, insert[i]);
+
+		if (options.length > 0 && options[0].length > 1)
+			options[0][1] = 'NOTALAR (' + getNoteKeyCount() + 'K)';
+	}
+
+	function getNoteKeyCount():Int
+		return (ClientPrefs.data.mania >= 5) ? ClientPrefs.data.mania : 4;
 
 	var lastID:Int = 0;
 	function createTexts()

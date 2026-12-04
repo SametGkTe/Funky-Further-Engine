@@ -96,6 +96,7 @@ import states.TitleState;
 	public var gameOverVibration:Bool = false;
 	public var fpsRework:Bool = false;
 	public var mania:Int = 4;
+	public var maniaLaneMode:String = 'auto'; // 'auto' | 'legacy' | 'sequential' (mania.ManiaLayout)
 	
 	public var downScroll:Bool = false;
 	public var middleScroll:Bool = false;
@@ -191,6 +192,47 @@ class ClientPrefs {
 		'note_extra3'	=> [C],
 		'note_extra4'	=> [V],
 		'note_extra5'	=> [B],
+
+		// Mania: kolon sayısına özel tuşlar (Funkin-Psych-Online varsayılanları)
+		'5k_note_1'		=> [D],
+		'5k_note_2'		=> [F],
+		'5k_note_3'		=> [G, SPACE],
+		'5k_note_4'		=> [J],
+		'5k_note_5'		=> [K],
+
+		'6k_note_1'		=> [S],
+		'6k_note_2'		=> [D],
+		'6k_note_3'		=> [F],
+		'6k_note_4'		=> [J],
+		'6k_note_5'		=> [K],
+		'6k_note_6'		=> [L],
+
+		'7k_note_1'		=> [S],
+		'7k_note_2'		=> [D],
+		'7k_note_3'		=> [F],
+		'7k_note_4'		=> [G, SPACE],
+		'7k_note_5'		=> [J],
+		'7k_note_6'		=> [K],
+		'7k_note_7'		=> [L],
+
+		'8k_note_1'		=> [A],
+		'8k_note_2'		=> [S],
+		'8k_note_3'		=> [D],
+		'8k_note_4'		=> [F],
+		'8k_note_5'		=> [H],
+		'8k_note_6'		=> [J],
+		'8k_note_7'		=> [K],
+		'8k_note_8'		=> [L],
+
+		'9k_note_1'		=> [A],
+		'9k_note_2'		=> [S],
+		'9k_note_3'		=> [D],
+		'9k_note_4'		=> [F],
+		'9k_note_5'		=> [G, SPACE],
+		'9k_note_6'		=> [H],
+		'9k_note_7'		=> [J],
+		'9k_note_8'		=> [K],
+		'9k_note_9'		=> [L],
 		
 		'ui_up'			=> [W, UP],
 		'ui_left'		=> [A, LEFT],
@@ -216,7 +258,48 @@ class ClientPrefs {
 		'note_left'		=> [DPAD_LEFT, X],
 		'note_down'		=> [DPAD_DOWN, A],
 		'note_right'	=> [DPAD_RIGHT, B],
-		
+
+		// Mania gamepad
+		'5k_note_1'		=> [DPAD_LEFT, X],
+		'5k_note_2'		=> [DPAD_DOWN, A],
+		'5k_note_3'		=> [LEFT_SHOULDER, RIGHT_SHOULDER],
+		'5k_note_4'		=> [DPAD_UP, Y],
+		'5k_note_5'		=> [DPAD_RIGHT, B],
+
+		'6k_note_1'		=> [DPAD_LEFT],
+		'6k_note_2'		=> [DPAD_DOWN],
+		'6k_note_3'		=> [DPAD_RIGHT],
+		'6k_note_4'		=> [X],
+		'6k_note_5'		=> [Y],
+		'6k_note_6'		=> [B],
+
+		'7k_note_1'		=> [DPAD_LEFT],
+		'7k_note_2'		=> [DPAD_DOWN],
+		'7k_note_3'		=> [DPAD_RIGHT],
+		'7k_note_4'		=> [LEFT_SHOULDER, RIGHT_SHOULDER],
+		'7k_note_5'		=> [X],
+		'7k_note_6'		=> [Y],
+		'7k_note_7'		=> [B],
+
+		'8k_note_1'		=> [DPAD_LEFT],
+		'8k_note_2'		=> [DPAD_DOWN],
+		'8k_note_3'		=> [DPAD_UP],
+		'8k_note_4'		=> [DPAD_RIGHT],
+		'8k_note_5'		=> [X],
+		'8k_note_6'		=> [A],
+		'8k_note_7'		=> [Y],
+		'8k_note_8'		=> [B],
+
+		'9k_note_1'		=> [DPAD_LEFT],
+		'9k_note_2'		=> [DPAD_DOWN],
+		'9k_note_3'		=> [DPAD_UP],
+		'9k_note_4'		=> [DPAD_RIGHT],
+		'9k_note_5'		=> [LEFT_SHOULDER, RIGHT_SHOULDER],
+		'9k_note_6'		=> [X],
+		'9k_note_7'		=> [A],
+		'9k_note_8'		=> [Y],
+		'9k_note_9'		=> [B],
+
 		'ui_up'			=> [DPAD_UP, LEFT_STICK_DIGITAL_UP],
 		'ui_left'		=> [DPAD_LEFT, LEFT_STICK_DIGITAL_LEFT],
 		'ui_down'		=> [DPAD_DOWN, LEFT_STICK_DIGITAL_DOWN],
@@ -238,6 +321,13 @@ class ClientPrefs {
 		'note_extra3'	=> [NOTE_7],
 		'note_extra4'	=> [NOTE_8],
 		'note_extra5'	=> [NOTE_9],
+
+		// Mania mobil (dokunmatik kolonlar NOTE_5..NOTE_9'a kadar)
+		'5k_note_1'	=> [NOTE_LEFT], '5k_note_2' => [NOTE_DOWN], '5k_note_3' => [NOTE_UP], '5k_note_4' => [NOTE_RIGHT], '5k_note_5' => [NOTE_5],
+		'6k_note_1'	=> [NOTE_LEFT], '6k_note_2' => [NOTE_DOWN], '6k_note_3' => [NOTE_UP], '6k_note_4' => [NOTE_RIGHT], '6k_note_5' => [NOTE_5], '6k_note_6' => [NOTE_6],
+		'7k_note_1'	=> [NOTE_LEFT], '7k_note_2' => [NOTE_DOWN], '7k_note_3' => [NOTE_UP], '7k_note_4' => [NOTE_RIGHT], '7k_note_5' => [NOTE_5], '7k_note_6' => [NOTE_6], '7k_note_7' => [NOTE_7],
+		'8k_note_1'	=> [NOTE_LEFT], '8k_note_2' => [NOTE_DOWN], '8k_note_3' => [NOTE_UP], '8k_note_4' => [NOTE_RIGHT], '8k_note_5' => [NOTE_5], '8k_note_6' => [NOTE_6], '8k_note_7' => [NOTE_7], '8k_note_8' => [NOTE_8],
+		'9k_note_1'	=> [NOTE_LEFT], '9k_note_2' => [NOTE_DOWN], '9k_note_3' => [NOTE_UP], '9k_note_4' => [NOTE_RIGHT], '9k_note_5' => [NOTE_5], '9k_note_6' => [NOTE_6], '9k_note_7' => [NOTE_7], '9k_note_8' => [NOTE_8], '9k_note_9' => [NOTE_9],
 
 		'ui_up'			=> [UP],
 		'ui_left'		=> [LEFT],

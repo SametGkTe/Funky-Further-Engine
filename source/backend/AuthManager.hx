@@ -116,47 +116,94 @@ class AuthManager {
         });
     }
 
+    // ------------------------------------------------------------------
+    // OTURUM ACMA (tek yol)
+    //
+    // Neden edge function: Supabase Auth'ta captcha korumasi acik, oyun
+    // icinden hCaptcha cozulemiyor ve /auth/v1/token "captcha_failed"
+    // donuyor. engine-login fonksiyonu sifreyi sunucuda dogrulayip
+    // (bcrypt + 10 dk / 8 deneme siniri) gercek bir oturum uretir.
+    // Hem kullanici adi hem e-posta kabul edilir.
+    // ------------------------------------------------------------------
     public static function loginWithUsername(
         username:String, password:String,
         callback:Bool->String->Void
     ):Void {
-        var cleanUsername = StringTools.trim(username);
+        _sessionLogin(StringTools.trim(username), password, callback);
+    }
+
+    static function _sessionLogin(
+        identifier:String, password:String,
+        callback:Bool->String->Void
+    ):Void {
+        if (identifier == null || identifier == "" || password == null || password == "") {
+            callback(false, "Kullanici adi ve sifre gerekli.");
+            return;
+        }
 
         SupabaseClient.postAsync(
-            "/rest/v1/rpc/get_email_by_username",
-            { p_username: cleanUsername },
+            "/functions/v1/engine-login",
+            { username: identifier, password: password },
             "",
             function(status:Int, data:String) {
-                trace('[AuthManager] username RPC status=' + status + ' data=' + data);
+                trace('[AuthManager] engine-login status=' + status);
 
                 if (status < 200 || status >= 300) {
-                    callback(false, 'Kullanıcı sorgusu başarısız. HTTP ' + status);
+                    callback(false, 'Sunucuya ulasilamadi. HTTP ' + status);
                     return;
                 }
 
+                var parsed:Dynamic = null;
                 try {
-                    var parsed:Dynamic = haxe.Json.parse(data);
-
-                    if (!Std.isOfType(parsed, Array)) {
-                        callback(false, 'Beklenmeyen sunucu cevabı.');
-                        return;
-                    }
-
-                    var arr:Array<Dynamic> = cast parsed;
-                    if (arr.length == 0 || Reflect.field(arr[0], "email") == null) {
-                        callback(false, "Kullanici bulunamadi.");
-                        return;
-                    }
-
-                    var email:String = Std.string(Reflect.field(arr[0], "email"));
-                    trace('[AuthManager] loginWithUsername resolved email=' + email);
-                    login(email, password, callback);
-
+                    parsed = haxe.Json.parse(data);
                 } catch (e:Dynamic) {
-                    trace('[AuthManager] username RPC parse error: ' + e);
-                    trace('[AuthManager] username RPC raw=' + data);
-                    callback(false, "Baglanti hatasi.");
+                    parsed = null;
                 }
+
+                if (parsed == null) {
+                    callback(false, 'Beklenmeyen sunucu cevabi.');
+                    return;
+                }
+
+                if (Reflect.field(parsed, "ok") == true) {
+                    var access:String = null;
+                    var refresh:String = null;
+                    var uid:String = null;
+
+                    if (Reflect.hasField(parsed, "access_token") && Reflect.field(parsed, "access_token") != null)
+                        access = Std.string(Reflect.field(parsed, "access_token"));
+                    if (Reflect.hasField(parsed, "refresh_token") && Reflect.field(parsed, "refresh_token") != null)
+                        refresh = Std.string(Reflect.field(parsed, "refresh_token"));
+                    if (Reflect.hasField(parsed, "user_id") && Reflect.field(parsed, "user_id") != null)
+                        uid = Std.string(Reflect.field(parsed, "user_id"));
+
+                    if (access == null || access == "") {
+                        callback(false, 'Oturum acilamadi.');
+                        return;
+                    }
+
+                    SupabaseClient.saveToken(access, uid != null ? uid : "");
+                    if (refresh != null && refresh != "" && refresh != "null")
+                        SupabaseClient.saveRefreshToken(refresh);
+
+                    loadProfile(access, callback);
+                    return;
+                }
+
+                var reason:String = "";
+                if (Reflect.hasField(parsed, "reason") && Reflect.field(parsed, "reason") != null)
+                    reason = Std.string(Reflect.field(parsed, "reason"));
+
+                var msg:String = "Giris yapilamadi.";
+                switch (reason) {
+                    case "hatali_giris": msg = "Kullanici adi veya sifre hatali.";
+                    case "cok_fazla_deneme": msg = "Cok fazla hatali deneme. 10 dakika sonra tekrar dene.";
+                    case "eksik_alan": msg = "Kullanici adi ve sifre gerekli.";
+                    case "2fa_gerekli": msg = "Bu hesapta 2 adimli dogrulama acik. Oyun icinden giris yapilamaz - siteden giris yap.";
+                    case "sunucu_yogun": msg = "Sunucu su an yogun, birkac dakika sonra tekrar dene.";
+                    default: msg = "Giris yapilamadi. (" + reason + ")";
+                }
+                callback(false, msg);
             }
         );
     }
@@ -165,30 +212,7 @@ class AuthManager {
         email:String, password:String,
         callback:Bool->String->Void
     ):Void {
-        var body = {
-            email: email,
-            password: password,
-            grant_type: "password"
-        };
-
-        trace("LOGIN BODY: " + haxe.Json.stringify(body));
-
-        SupabaseClient.postAsync("/auth/v1/token?grant_type=password", body, "", function(status, data) {
-            trace("LOGIN RESPONSE: " + data);
-            if (data.indexOf('"access_token"') != -1) {
-                var parsed = haxe.Json.parse(data);
-                SupabaseClient.saveToken(parsed.access_token, parsed.user.id);
-                _saveRefreshFromParsed(parsed);
-                loadProfile(parsed.access_token, callback);
-            } else {
-                try {
-                    var err = haxe.Json.parse(data);
-                    callback(false, err.error_description ?? err.msg ?? err.error ?? "Invalid email or password.");
-                } catch(_) {
-                    callback(false, "Invalid email or password.");
-                }
-            }
-        });
+        _sessionLogin(StringTools.trim(email), password, callback);
     }
 
     public static function autoLogin(callback:Bool->Void):Void {

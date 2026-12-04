@@ -106,6 +106,44 @@ class Note extends FlxSprite
 	public static var SUSTAIN_SIZE:Int = 44;
 	public static var swagWidth:Float = 160 * 0.7;
 	public static var colArray:Array<String> = ['purple', 'blue', 'green', 'red'];
+
+	/** Splash/RGB paletlerindeki temel renk sayısı (purple, blue, green, red). */
+	public static inline var COLOR_SLOTS:Int = 4;
+	public static var colorNames(default, never):Array<String> = ['purple', 'blue', 'green', 'red'];
+
+	/**
+	 * Kolon sayısına göre renk dizisi (Funkin-Psych-Online uyumlu).
+	 * `regularOnly=true` iken merkez kolon `'odd'` yerine `'green'` kullanır —
+	 * böylece ek nota skin'i (`_ODD`) gerekmez, 4 temel renk yeter.
+	 */
+	public static function getColArrayFromKeys(keys:Int, ?regularOnly:Bool = true):Array<String>
+	{
+		var special:String = (regularOnly == false) ? 'odd' : 'green';
+		switch (keys)
+		{
+			case 5: return ['purple', 'blue', special, 'green', 'red'];
+			case 6: return ['purple', 'blue', 'red', 'purple', 'green', 'red'];
+			case 7: return ['purple', 'blue', 'red', special, 'purple', 'green', 'red'];
+			case 8: return ['purple', 'blue', 'green', 'red', 'purple', 'blue', 'green', 'red'];
+			case 9: return ['purple', 'blue', 'green', 'red', special, 'purple', 'blue', 'green', 'red'];
+			case 2: return ['purple', 'red'];
+			case 3: return ['purple', 'green', 'red'];
+			default: return ['purple', 'blue', 'green', 'red'];
+		}
+	}
+
+	/** Renk adı → 0..3 (purple, blue, green, red). Bilinmeyen renkte -1. */
+	public static function colToIndex(col:String):Int
+		return colorNames.indexOf(col);
+
+	/** Kolon numarası → 4 temel renkten biri (0..3). Renk/RGB tabloları için. */
+	public static function colorIndexForColumn(col:Int):Int
+	{
+		var arr:Array<String> = colArray;
+		if (arr == null || arr.length == 0) return Std.int(Math.abs(col) % 4);
+		var idx:Int = colToIndex(arr[Std.int(Math.abs(col)) % arr.length]);
+		return (idx < 0) ? Std.int(Math.abs(col) % 4) : idx;
+	}
 	public static var defaultNoteSkin(default, never):String = 'noteSkins/NOTE_assets';
 
 	public var noteSplashData:NoteSplashData = {
@@ -184,11 +222,9 @@ class Note extends FlxSprite
 
 	public function defaultRGB()
 	{
-		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData];
-		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData];
-		if (arr == null || noteData >= arr.length) arr = ClientPrefs.data.arrowRGB[noteData % 4];
-		if(PlayState.isPixelStage && (ClientPrefs.data.arrowRGBPixel[noteData] == null || noteData >= ClientPrefs.data.arrowRGBPixel[noteData].length))
-			arr = ClientPrefs.data.arrowRGBPixel[noteData % 4];
+		var colorIdx:Int = colorIndexForColumn(noteData);
+		var arr:Array<FlxColor> = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[colorIdx] : ClientPrefs.data.arrowRGBPixel[colorIdx];
+		if (arr == null) arr = ClientPrefs.data.arrowRGB[colorIdx];
 
 		if (arr != null && noteData > -1 && arr.length >= 3)
 		{
@@ -274,7 +310,7 @@ class Note extends FlxSprite
 
 		if(noteData > -1)
 		{
-			rgbShader = new RGBShaderReference(this, initializeGlobalRGBShader(noteData));
+			rgbShader = new RGBShaderReference(this, initializeRGBShaderForColumn(noteData));
 			if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) rgbShader.enabled = false;
 			texture = '';
 
@@ -340,15 +376,19 @@ class Note extends FlxSprite
 		x += offsetX;
 	}
 
-	public static function initializeGlobalRGBShader(noteData:Int)
+	/**
+	 * Ortak RGB shader'ı — `colorIdx` **renk paleti indeksidir (0..3)**, kolon numarası değil.
+	 * Kolon numarasıyla çalışmak için `initializeRGBShaderForColumn()` kullan.
+	 */
+	public static function initializeGlobalRGBShader(colorIdx:Int)
 	{
-		if(globalRgbShaders[noteData] == null)
+		if(globalRgbShaders[colorIdx] == null)
 		{
 			var newRGB:RGBPalette = new RGBPalette();
-			var arr:Array<FlxColor> = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[noteData] : ClientPrefs.data.arrowRGBPixel[noteData];
-			if (arr == null || noteData >= arr.length) arr = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[noteData % 4] : ClientPrefs.data.arrowRGBPixel[noteData % 4];
+			var arr:Array<FlxColor> = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[colorIdx] : ClientPrefs.data.arrowRGBPixel[colorIdx];
+			if (arr == null) arr = ClientPrefs.data.arrowRGB[colorIdx];
 			
-			if (arr != null && noteData > -1 && arr.length >= 3)
+			if (arr != null && colorIdx > -1 && arr.length >= 3)
 			{
 				newRGB.r = arr[0];
 				newRGB.g = arr[1];
@@ -361,10 +401,14 @@ class Note extends FlxSprite
 				newRGB.b = 0xFF0000FF;
 			}
 			
-			globalRgbShaders[noteData] = newRGB;
+			globalRgbShaders[colorIdx] = newRGB;
 		}
-		return globalRgbShaders[noteData];
+		return globalRgbShaders[colorIdx];
 	}
+
+	/** Kolon numarası (0..N-1) → renk indeksi (0..3) üzerinden ortak RGB shader. */
+	public static function initializeRGBShaderForColumn(column:Int):RGBPalette
+		return initializeGlobalRGBShader(colorIndexForColumn(column));
 
 	var _lastNoteOffX:Float = 0;
 	static var _lastValidChecked:String; //optimization

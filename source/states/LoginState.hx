@@ -916,6 +916,8 @@ class LoginState extends MusicBeatState
 				} else showError(msg);
 			};
 
+			// Her iki yol da ayni sunucu kapisini kullanir (captcha'yi atlayan
+			// engine-login fonksiyonu). E-posta da kullanici adi da kabul edilir.
 			if (email.indexOf("@") != -1)
 				AuthManager.login(email, pass, callback);
 			else

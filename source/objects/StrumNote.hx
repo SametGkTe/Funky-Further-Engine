@@ -28,16 +28,15 @@ class StrumNote extends FlxSprite
 	public function new(x:Float, y:Float, leData:Int, player:Int) {
 		animation = new PsychAnimationController(this);
 
-		rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(leData));
+		rgbShader = new RGBShaderReference(this, Note.initializeRGBShaderForColumn(leData));
 		rgbShader.enabled = false;
 		if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) useRGBShader = false;
-		
-		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[leData];
-		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[leData];
-		if (arr == null || leData >= arr.length)
-			arr = ClientPrefs.data.arrowRGB[leData % 4];
-		if(PlayState.isPixelStage && (ClientPrefs.data.arrowRGBPixel[leData] == null || leData >= ClientPrefs.data.arrowRGBPixel[leData].length))
-			arr = ClientPrefs.data.arrowRGBPixel[leData % 4];
+
+		// Kolon → temel renk indeksi (0..3): mania kolonları da doğru rengi alır
+		var colorIdx:Int = Note.colorIndexForColumn(leData);
+		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[colorIdx];
+		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[colorIdx];
+		if (arr == null) arr = ClientPrefs.data.arrowRGB[colorIdx];
 
 		if(arr != null && arr.length >= 3)
 		{
@@ -86,7 +85,7 @@ class StrumNote extends FlxSprite
 			animation.add('red', [7]);
 			animation.add('blue', [5]);
 			animation.add('purple', [4]);
-			switch (Math.abs(noteData) % 4)
+			switch (Note.colorIndexForColumn(noteData))
 			{
 				case 0:
 					animation.add('static', [0]);
@@ -117,7 +116,7 @@ class StrumNote extends FlxSprite
 			antialiasing = ClientPrefs.data.antialiasing;
 			setGraphicSize(Std.int(width * 0.7));
 
-			switch (Math.abs(noteData) % 4)
+			switch (Note.colorIndexForColumn(noteData))
 			{
 				case 0:
 					animation.addByPrefix('static', 'arrowLEFT');

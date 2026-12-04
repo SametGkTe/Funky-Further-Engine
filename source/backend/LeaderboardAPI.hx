@@ -10,23 +10,36 @@ class LeaderboardAPI {
 
     static inline var MAX_RETRY:Int = 1;
 
+    // Sunucu ve istemci ayni surumde olmali; sunucu bu alani loglar.
+    public static inline var CLIENT_VERSION:String = "1.7.1";
+
+    // Son gonderimin modu: "ranked" | "unranked_practice" | "unranked_botplay" ...
+    public static var lastMode:String = "";
+
     public static function submitScore(
         username:String, songName:String, difficulty:String,
         score:Int, accuracy:Float, rank:String,
-        ?misses:Int = 0, ?maxCombo:Int = 0
+        ?misses:Int = 0, ?maxCombo:Int = 0,
+        ?practiceMode:Bool = false, ?botplay:Bool = false, ?playbackRate:Float = 1.0
     ):Void {
         if (!ClientPrefs.data.serverConnection) {
             trace('[LeaderboardAPI] Server connection disabled, skipping submit');
             return;
         }
 
-        _submitWithRetry(username, songName, difficulty, score, accuracy, rank, misses, maxCombo, 0);
+        // Her oynanis icin tek play_uuid: ayni oynanis iki kez gonderilemez.
+        var playUuid:String = SupabaseClient.newUuid();
+
+        _submitWithRetry(username, songName, difficulty, score, accuracy, rank, misses, maxCombo,
+            practiceMode, botplay, playbackRate, playUuid, 0);
     }
 
     static function _submitWithRetry(
         username:String, songName:String, difficulty:String,
         score:Int, accuracy:Float, rank:String,
-        misses:Int, maxCombo:Int, retryCount:Int
+        misses:Int, maxCombo:Int,
+        practiceMode:Bool, botplay:Bool, playbackRate:Float,
+        playUuid:String, retryCount:Int
     ):Void {
         if (!AuthManager.isLoggedIn) {
             trace('[LeaderboardAPI] Not logged in, skipping submit');
@@ -63,8 +76,6 @@ class LeaderboardAPI {
         trace('[LeaderboardAPI] Submitting: song=$songName, score=$score, acc=$accuracy, rank=$rank, notes=$noteCount, bpm=$bpm, dur=$songDuration');
 
         var rpcBody = {
-            p_player_id: userId,
-            p_username: username,
             p_song_name: songName,
             p_difficulty: difficulty,
             p_score: score,
@@ -74,10 +85,19 @@ class LeaderboardAPI {
             p_max_combo: maxCombo,
             p_note_count: noteCount,
             p_bpm: bpm,
-            p_song_duration: songDuration
+            p_song_duration: songDuration,
+            p_play_uuid: playUuid,
+            p_chart_hash: null,
+            p_practice: practiceMode,
+            p_botplay: botplay,
+            p_playback_rate: playbackRate,
+            p_client_version: CLIENT_VERSION
         };
 
-        SupabaseClient.postAsync("/rest/v1/rpc/submit_song_score", rpcBody, token, function(status:Int, data:String) {
+        trace('[LeaderboardAPI] mode=' + (practiceMode ? 'practice' : (botplay ? 'botplay' : 'ranked'))
+            + ' rate=' + Std.string(playbackRate) + ' play_uuid=' + playUuid);
+
+        SupabaseClient.postAsync("/rest/v1/rpc/fe_score_submit", rpcBody, token, function(status:Int, data:String) {
             trace('[LeaderboardAPI] Server response: status=$status, data=$data');
 
             if (_is401(status, data) && retryCount < MAX_RETRY) {
@@ -85,7 +105,8 @@ class LeaderboardAPI {
                 AuthManager.refreshAccessToken(function(success:Bool) {
                     if (success) {
                         trace('[LeaderboardAPI] Token refreshed, retrying submit...');
-                        _submitWithRetry(username, songName, difficulty, score, accuracy, rank, misses, maxCombo, retryCount + 1);
+                        _submitWithRetry(username, songName, difficulty, score, accuracy, rank, misses, maxCombo,
+                            practiceMode, botplay, playbackRate, playUuid, retryCount + 1);
                     } else {
                         trace('[LeaderboardAPI] Token refresh failed, submit aborted');
                     }
@@ -118,6 +139,16 @@ class LeaderboardAPI {
             trace('[LeaderboardAPI] Parsed result=' + Std.string(result));
 
             if (result != null && result.success == true) {
+                // mode: ranked | unranked_practice | unranked_botplay | unranked_rate
+                var mode:String = "ranked";
+                if (Reflect.hasField(result, "mode") && Reflect.field(result, "mode") != null)
+                    mode = Std.string(Reflect.field(result, "mode"));
+                lastMode = mode;
+
+                if (StringTools.startsWith(mode, "unranked")) {
+                    trace('[LeaderboardAPI] UNRANKED kayit (' + mode + ') - UP/skor islenmedi');
+                }
+
                 // earned_up (total = base + bonus)
                 var earnedUP:Int = 0;
                 if (Reflect.hasField(result, "earned_up") && Reflect.field(result, "earned_up") != null)

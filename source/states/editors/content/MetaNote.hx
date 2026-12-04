@@ -34,7 +34,7 @@ class MetaNote extends Note
 			loadPixelNoteAnims();
 
 		if(Note.globalRgbShaders.contains(rgbShader.parent)) //Is using a default shader
-			rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(noteData));
+			rgbShader = new RGBShaderReference(this, Note.initializeRGBShaderForColumn(noteData));
 
 		animation.play(Note.colArray[this.noteData % Note.colArray.length] + 'Scroll');
 		updateHitbox();

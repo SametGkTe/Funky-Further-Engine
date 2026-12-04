@@ -125,10 +125,19 @@ class FurtherHitbox extends mobile.Hitbox {
 			if (PlayState.getExtraKeys() != 0 && MobileConfig.hitboxModes.get(Custom).hints != null)
 				currentHint = MobileConfig.hitboxModes.get(Custom).hints;
 
-			for (buttonData in currentHint)
+			// Mania (4K üstü): JSON'daki nota butonları 4 tuşa göre yazılmıştır.
+			// JSON zaten kolon sayısı kadar nota butonu içeriyorsa ona dokunulmaz;
+			// içermiyorsa kolonlar kolon sayısından türetilir (buildManiaColumns).
+			var noteButtonCount:Int = 0;
+			if (currentHint != null)
+				for (buttonData in currentHint)
+					if (hitboxHasNoteButton(buttonData.buttonIDs)) noteButtonCount++;
+			var maniaColumns:Bool = (mania > 4) && (noteButtonCount != mania);
+			if (currentHint != null) for (buttonData in currentHint)
 			{
 				var buttonName:String = buttonData.button;
 				var buttonIDs:Array<String> = buttonData.buttonIDs;
+				if (maniaColumns && hitboxHasNoteButton(buttonIDs)) continue; // yerine buildManiaColumns
 				var buttonUniqueID:Int = buttonData.buttonUniqueID;
 				var buttonX:Float = buttonData.x;
 				var buttonY:Float = buttonData.y;
@@ -182,11 +191,45 @@ class FurtherHitbox extends mobile.Hitbox {
 				if (addButton)
 					addHint(buttonName, buttonIDs, buttonUniqueID, buttonX, buttonY, buttonWidth, buttonHeight, Util.colorFromString(buttonColor), buttonReturn);
 			}
+
+			if (maniaColumns)
+				buildManiaColumns(mania);
 		}
 
 		scrollFactor.set();
 		updateTrackedButtons();
 		instance = this;
+	}
+
+	/** Buton kimlikleri arasında nota tuşu var mı? (NOTE_LEFT, NOTE_5 ...) */
+	function hitboxHasNoteButton(ids:Array<String>):Bool
+	{
+		if (ids == null) return false;
+		for (id in ids)
+			if (id != null && id.indexOf('NOTE_') == 0) return true;
+		return false;
+	}
+
+	/**
+	 * Mania'da (4K üstü) klasik hitbox için tuş başına tam yükseklikte kolon üretir.
+	 * Böylece klasik hitbox ile V-Slice aynı kolon sayısını gösterir (eskiden klasik
+	 * düzende mania açıldığında hiç ekstra kolon gelmiyordu).
+	 */
+	function buildManiaColumns(mania:Int):Void
+	{
+		var noteIds:Array<Array<String>> = [
+			["NOTE_LEFT"], ["NOTE_DOWN"], ["NOTE_UP"], ["NOTE_RIGHT"],
+			["NOTE_5"], ["NOTE_6"], ["NOTE_7"], ["NOTE_8"], ["NOTE_9"]
+		];
+		var laneColors:Array<Int> = [0xFFC24B99, 0xFF00FFFF, 0xFF12FA05, 0xFFF9393F];
+		var laneW:Float = FlxG.width / mania;
+		for (i in 0...mania)
+		{
+			var xPos:Float = laneW * i;
+			var w:Int = Std.int(Math.max(40, laneW));
+			addHint('buttonNote${i + 1}', noteIds[i], i, xPos, 0, w, Std.int(FlxG.height), laneColors[i % 4]);
+			trace('[ManiaHitbox] ${noteIds[i][0]} x=$xPos w=$w');
+		}
 	}
 	
 	override function update(elapsed:Float)

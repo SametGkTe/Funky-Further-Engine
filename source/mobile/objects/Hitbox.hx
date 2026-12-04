@@ -40,6 +40,22 @@ class Hitbox extends MobileInputManager implements FMobileControls
 
 	var globalAlpha:Float = 0.7;
 
+	/** Kolon sırasına göre dokunma kimlikleri (mania: 5..9 → NOTE_5..NOTE_9) */
+	public static var LANE_IDS:Array<Array<String>> = [
+		["NOTE_LEFT"], ["NOTE_DOWN"], ["NOTE_UP"], ["NOTE_RIGHT"],
+		["NOTE_5"], ["NOTE_6"], ["NOTE_7"], ["NOTE_8"], ["NOTE_9"]
+	];
+	static var LANE_COLORS:Array<Int> = [0xFFC24B99, 0xFF00FFFF, 0xFF12FA05, 0xFFF9393F];
+
+	/** Buton kimlikleri arasında nota tuşu var mı? (NOTE_LEFT, NOTE_5 ...) */
+	static function isNoteButton(ids:Array<String>):Bool
+	{
+		if (ids == null) return false;
+		for (id in ids)
+			if (id != null && id.toUpperCase().startsWith('NOTE_')) return true;
+		return false;
+	}
+
 	/**
 	 * Create the zone.
 	 */
@@ -84,10 +100,19 @@ class Hitbox extends MobileInputManager implements FMobileControls
 
 			if (currentHint == null) currentHint = MobileConfig.hitboxModes.get(Custom).hints;
 
+			// MANIA: JSON'daki nota butonları 4 tuşa göre yazılmıştır. JSON kolon sayısı
+			// kadar nota butonu içermiyorsa bunlar atlanır, kolonlar buildManiaLanes() ile kurulur.
+			var noteButtonCount:Int = 0;
+			if (currentHint != null)
+				for (buttonData in currentHint)
+					if (isNoteButton(buttonData.buttonIDs)) noteButtonCount++;
+			var maniaColumns:Bool = (mania > 4) && (noteButtonCount != mania);
+
 			for (buttonData in currentHint)
 			{
 				var buttonName:String = buttonData.button;
 				var buttonIDs:Array<String> = buttonData.buttonIDs;
+				if (maniaColumns && isNoteButton(buttonIDs)) continue; // yerine buildManiaLanes
 				var buttonUniqueID:Int = buttonData.buttonUniqueID != null ? buttonData.buttonUniqueID : -1;
 				var buttonX:Float = buttonData.x;
 				var buttonY:Float = buttonData.y;
@@ -140,6 +165,9 @@ class Hitbox extends MobileInputManager implements FMobileControls
 				if (addButton)
 					createHintButton(buttonName, buttonIDs, buttonUniqueID, buttonX, buttonY, buttonWidth, buttonHeight, Util.colorFromString(buttonColor), buttonReturn);
 			}
+
+			if (maniaColumns)
+				buildManiaLanes(mania);
 		}
 
 		scrollFactor.set();
@@ -151,11 +179,29 @@ class Hitbox extends MobileInputManager implements FMobileControls
 	function buildClassicLanes(mania:Int):Void
 	{
 		var laneWidth:Int = Std.int(FlxG.width / mania);
-		var colors:Array<Int> = [0xFFC24B99, 0xFF00FFFF, 0xFF12FA05, 0xFFF9393F];
-		var ids:Array<Array<String>> = [["NOTE_LEFT"], ["NOTE_DOWN"], ["NOTE_UP"], ["NOTE_RIGHT"]];
 		for (i in 0...mania)
-			createHintButton('buttonNote${i + 1}', ids[i], i, laneWidth * i, 0, laneWidth, Std.int(FlxG.height), colors[i], null);
+			createHintButton('buttonNote${i + 1}', laneIDsFor(i), i, laneWidth * i, 0, laneWidth, Std.int(FlxG.height), LANE_COLORS[i % LANE_COLORS.length], null);
 	}
+
+	/**
+	 * Mania: kolon sayısı kadar dokunma şeridi. Şeritler oyuncunun GERÇEK ok
+	 * konumlarına hizalanır (fork düzeni: oyuncu sağ yarıda N kolon).
+	 */
+	function buildManiaLanes(mania:Int):Void
+	{
+		var laneW:Float = PlayState.getManiaLaneWidthFor(mania);
+		for (i in 0...mania)
+		{
+			var xPos:Float = PlayState.getManiaStrumXFor(i, mania, 1);
+			var w:Int = Std.int(Math.max(40, laneW));
+			if (xPos + w > FlxG.width) w = Std.int(FlxG.width - xPos);
+			createHintButton('buttonNote${i + 1}', laneIDsFor(i), i, xPos, 0, w, Std.int(FlxG.height), LANE_COLORS[i % LANE_COLORS.length], null);
+			trace('[ManiaHitbox] ${laneIDsFor(i)[0]} x=$xPos w=$w');
+		}
+	}
+
+	static function laneIDsFor(index:Int):Array<String>
+		return (index >= 0 && index < LANE_IDS.length) ? LANE_IDS[index] : ["NOTE_${index + 1}"];
 
 	function createHintButton(buttonName:String, buttonIDs:Array<String>, buttonUniqueID:Int, x:Float, y:Float, width:Int, height:Int, color:Int = 0xFFFFFF, ?returned:String):Void
 	{
@@ -216,7 +262,7 @@ class Hitbox extends MobileInputManager implements FMobileControls
 				case 'buttonNote2': 'buttonDown';
 				case 'buttonNote3': 'buttonUp';
 				case 'buttonNote4': 'buttonRight';
-				default: 'buttonRight';
+				default: ''; // mania ek kolonları: özel alan yok (buttonRight ezilmesin)
 			};
 		}
 		if (buttonName.startsWith('buttonExtra')) {

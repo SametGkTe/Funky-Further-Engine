@@ -39,7 +39,8 @@ class SustainSplash extends FlxSprite
 		if (strumNote != null)
 		{
 			setPosition(strumNote.x, strumNote.y);
-			visible = strumNote.visible;
+			// Fork uyumu: sustain (hold) splash yalnızca 4K'da gösterilir
+			visible = strumNote.visible && PlayState.getManiaColumns() == 4;
 			alpha = ClientPrefs.data.holdSplashAlpha - (1 - strumNote.alpha);
 
 			if (animation.curAnim?.name == "hold" && strumNote.animation.curAnim?.name == "static")

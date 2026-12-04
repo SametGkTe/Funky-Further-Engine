@@ -33,6 +33,8 @@ typedef SwagSong =
 	@:optional var splashSkin:String;
 
 	@:optional var mania:Null<Int>; // Şarkının bildirdiği toplam oyuncu tuş sayısı (5-9). CNE mania chart'ları bunu kullanır.
+	@:optional var keyCount:Null<Int>; // Kolon sayısı (Funkin-Psych-Online alanı). Verilirse `mania` yerine geçer.
+	@:optional var maniaLaneMode:String; // 'legacy' | 'sequential' | 'auto' — şerit düzeni zorlaması.
 }
 
 typedef SwagSection =
@@ -123,6 +125,11 @@ class Song
 		var sectionsData:Array<SwagSection> = songJson.notes;
 		if(sectionsData == null) return;
 
+		// MANIA: 4K normalizasyonu (`şerit % 4` + taraf) 5+ kolonlu şeritleri 0-3'e çökertir;
+		// bu yüzden mania chart'larında (keyCount/mania bildirimi veya 8+ şerit) atlanır.
+		var isManiaChart:Bool = mania.ManiaLayout.isManiaNative(songJson)
+			|| mania.ManiaLayout.maxChartLane(songJson) >= 8;
+
 		for (section in sectionsData)
 		{
 			var beats:Null<Float> = cast section.sectionBeats;
@@ -134,8 +141,11 @@ class Song
 
 			for (note in section.sectionNotes)
 			{
-				var gottaHitNote:Bool = (note[1] < 4) ? section.mustHitSection : !section.mustHitSection;
-				note[1] = (note[1] % 4) + (gottaHitNote ? 0 : 4);
+				if (!isManiaChart)
+				{
+					var gottaHitNote:Bool = (note[1] < 4) ? section.mustHitSection : !section.mustHitSection;
+					note[1] = (note[1] % 4) + (gottaHitNote ? 0 : 4);
+				}
 
 				if(!Std.isOfType(note[3], String))
 					note[3] = Note.defaultNoteTypes[note[3]]; //compatibility with Week 7 and 0.1-0.3 psych charts
