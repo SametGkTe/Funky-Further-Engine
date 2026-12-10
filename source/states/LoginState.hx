@@ -42,8 +42,8 @@ class LoginState extends MusicBeatState
 	static inline var FIELD_W:Float = 370;
 	static inline var FIELD_H:Float = 46;
 	static inline var BTN_H:Float = 54;
-	static inline var RADIUS:Float = 22;
-	static inline var RING_W:Float = 2;
+	static inline var RADIUS:Float = 0;
+	static inline var RING_W:Float = 1;
 
 	var cardX:Float;
 	var cardY:Float;
@@ -103,7 +103,14 @@ class LoginState extends MusicBeatState
 	var _backHovered:Bool = false;
 	var _logoutHovered:Bool = false;
 	var _dotTime:Float = 0;
+
+	// --- iki adimli dogrulama (e-posta kodu) adimi ---
+	var codeInput:PsychUIInputText;
+	var _awaitCode:Bool = false;
+	var _pendingUser:String = null;
+	var _pendingPass:String = null;
 	var _focusedRing:String = '';
+	var _backCooldown:Float = 0;
 
 	var formSprites:Array<FlxSprite> = [];
 	var formInputs:Array<PsychUIInputText> = [];
@@ -171,7 +178,7 @@ class LoginState extends MusicBeatState
 		userFieldBg = buildRoundedCard(FIELD_W, FIELD_H, C_INNER);
 		add(userFieldBg);
 		userFieldRing = buildRoundedCard(FIELD_W + RING_W * 2, FIELD_H + RING_W * 2, C_ACCENT);
-		userFieldRing.alpha = 0;
+		userFieldRing.alpha = 0.18;
 		add(userFieldRing);
 
 		userInput = makeInput(20);
@@ -184,7 +191,7 @@ class LoginState extends MusicBeatState
 		emailFieldBg = buildRoundedCard(FIELD_W, FIELD_H, C_INNER);
 		add(emailFieldBg);
 		emailFieldRing = buildRoundedCard(FIELD_W + RING_W * 2, FIELD_H + RING_W * 2, C_ACCENT);
-		emailFieldRing.alpha = 0;
+		emailFieldRing.alpha = 0.18;
 		add(emailFieldRing);
 
 		emailInput = makeInput(50);
@@ -197,12 +204,18 @@ class LoginState extends MusicBeatState
 		passFieldBg = buildRoundedCard(FIELD_W, FIELD_H, C_INNER);
 		add(passFieldBg);
 		passFieldRing = buildRoundedCard(FIELD_W + RING_W * 2, FIELD_H + RING_W * 2, C_ACCENT);
-		passFieldRing.alpha = 0;
+		passFieldRing.alpha = 0.18;
 		add(passFieldRing);
 
 		passInput = makeInput(50);
 		passInput.passwordMask = true;
 		add(passInput);
+
+		// 2FA kodu alani (ayni alan gorunumu, sadece 6 hane)
+		codeInput = makeInput(6);
+		codeInput.visible = false;
+		codeInput.active = false;
+		add(codeInput);
 
 		forgotText = makeText(fieldX, 0, FIELD_W, tl('login_forgot', 'Şifremi unuttum'), 12, RIGHT);
 		forgotText.color = C_FAINT;
@@ -316,7 +329,8 @@ class LoginState extends MusicBeatState
 		inp.maxLength = maxLen;
 		inp.bg.visible = false;
 		inp.behindText.visible = false;
-		inp.textObj.setFormat(Paths.font('vcr.ttf'), 16, C_TEXT);
+		inp.textObj.setFormat(Paths.font('vcr.ttf'), 18, C_TEXT);
+		inp.textObj.antialiasing = false; // keskin/piksel gorunum
 		inp.scrollFactor.set();
 		return inp;
 	}
@@ -337,7 +351,8 @@ class LoginState extends MusicBeatState
 		{
 			var shape = new Shape();
 			shape.graphics.beginFill(color, 1);
-			shape.graphics.drawRoundRect(0, 0, w, h, RADIUS, RADIUS);
+			if (RADIUS > 0) shape.graphics.drawRoundRect(0, 0, w, h, RADIUS, RADIUS);
+			else shape.graphics.drawRect(0, 0, w, h); // keskin kose
 			shape.graphics.endFill();
 			var bmd = new BitmapData(Std.int(w), Std.int(h), true, 0x00000000);
 			bmd.draw(shape);
@@ -456,6 +471,10 @@ class LoginState extends MusicBeatState
 			busyDots[i].y = cardY + submitY + BTN_H / 2 - 4;
 		}
 
+		// 2FA adiminda kod alani, giris modundaki e-posta alaninin yerini kullanir
+		codeInput.x = fieldX + 12;
+		codeInput.y = cardY + 158 + 13;
+
 		sepLine.y = cardY + (isReg ? 460 : 412);
 		sepLine.x = cardX + (CARD_W - (FIELD_W - 80)) / 2;
 		toggleText.y = cardY + (isReg ? 474 : 426);
@@ -557,6 +576,31 @@ class LoginState extends MusicBeatState
 		for (dot in busyDots)
 			dot.visible = false;
 		_focusedRing = '';
+
+		// 2FA adimi: formdaki diger alanlar gizlenir, kod alani one cikar
+		if (_awaitCode && mode != MODE_PROFILE)
+		{
+			userLabel.visible = false;
+			userFieldBg.visible = false;
+			userFieldRing.visible = false;
+			userInput.visible = false;
+			userInput.active = false;
+			passLabel.visible = false;
+			passFieldBg.visible = false;
+			passFieldRing.visible = false;
+			passInput.visible = false;
+			passInput.active = false;
+			emailInput.visible = false;
+			emailInput.active = false;
+			toggleText.visible = false;
+			codeInput.visible = true;
+			codeInput.active = true;
+		}
+		else
+		{
+			codeInput.visible = false;
+			codeInput.active = false;
+		}
 	}
 
 	function playEntryAnimation():Void
@@ -600,9 +644,18 @@ class LoginState extends MusicBeatState
 	{
 		super.update(elapsed);
 		_dotTime += elapsed;
+		if (_backCooldown > 0) _backCooldown = Math.max(0, _backCooldown - elapsed);
 		if (_busy)
 			animateBusyDots();
 		if (!_ready || _busy || _switching) return;
+
+		if (_awaitCode)
+		{
+			if (FlxG.keys.justPressed.ENTER) { submitCode(); return; }
+			if (FlxG.keys.justPressed.ESCAPE) { leaveCodeStep(); return; }
+			// Kod yazarken BACKSPACE harf siler, menuden cikarmaz.
+			if (FlxG.keys.justPressed.BACKSPACE || controls.BACK) return;
+		}
 
 		var pressAccept:Bool = FlxG.keys.justPressed.ENTER
 			#if TOUCH_CONTROLS_ALLOWED
@@ -616,26 +669,30 @@ class LoginState extends MusicBeatState
 			return;
 		}
 
-		var pressBack:Bool = FlxG.keys.justPressed.ESCAPE || controls.BACK
+		var inputActive:Bool = (PsychUIInputText.focusOn == emailInput
+			|| PsychUIInputText.focusOn == passInput
+			|| PsychUIInputText.focusOn == userInput);
+
+		// Alan odaklıyken BACKSPACE sadece harf siler: menüden ÇIKMAZ.
+		// (Önceden controls.BACK = BACKSPACE olduğu için ikinci basış menüyü kapatıyordu.)
+		// Alan odaklıyken tek çıkış yolu ESCAPE'tir; o da önce odağı bırakır.
+		if (inputActive && FlxG.keys.justPressed.ESCAPE)
+		{
+			PsychUIInputText.focusOn = null;
+			_backCooldown = 0.45;
+			return;
+		}
+
+		var pressBack:Bool = !inputActive && (FlxG.keys.justPressed.ESCAPE || controls.BACK
 			#if TOUCH_CONTROLS_ALLOWED
 			|| (touchPad != null && touchPad.buttonB.justPressed)
 			#end
-		;
+		);
 		if (pressBack)
 		{
-			if (mode == MODE_PROFILE)
-			{
-				goBack();
+			// Yazmayı yeni bıraktıysan geri tuşu bir süre yok sayılır (kazara çıkış yok).
+			if (_backCooldown > 0)
 				return;
-			}
-			var inputActive:Bool = (PsychUIInputText.focusOn == emailInput
-				|| PsychUIInputText.focusOn == passInput
-				|| PsychUIInputText.focusOn == userInput);
-			if (inputActive)
-			{
-				PsychUIInputText.focusOn = null;
-				return;
-			}
 			goBack();
 			return;
 		}
@@ -719,11 +776,11 @@ class LoginState extends MusicBeatState
 		}
 		else
 		{
-			if (isOver(submitBtn, mx, my)) { doSubmit(); return true; }
+			if (isOver(submitBtn, mx, my)) { if (_awaitCode) submitCode(); else doSubmit(); return true; }
 			if (isOver(toggleText, mx, my)) { toggleMode(); return true; }
-			if (mode == MODE_LOGIN && isOver(forgotText, mx, my)) { doForgot(); return true; }
+			if (mode == MODE_LOGIN && isOver(forgotText, mx, my)) { if (_awaitCode) resendCode(); else doForgot(); return true; }
 		}
-		if (isOver(backText, mx, my)) { goBack(); return true; }
+		if (isOver(backText, mx, my)) { if (_awaitCode) leaveCodeStep(); else goBack(); return true; }
 		return false;
 	}
 
@@ -741,10 +798,12 @@ class LoginState extends MusicBeatState
 		else if (PsychUIInputText.focusOn == emailInput) tag = 'email';
 		else if (PsychUIInputText.focusOn == passInput) tag = 'pass';
 		if (tag == _focusedRing) return;
+		if (_focusedRing != '' && tag == '')
+			_backCooldown = 0.45;
 		_focusedRing = tag;
-		FlxTween.tween(userFieldRing, {alpha: tag == 'user' ? 1 : 0}, 0.15, {ease: FlxEase.quadOut});
-		FlxTween.tween(emailFieldRing, {alpha: tag == 'email' ? 1 : 0}, 0.15, {ease: FlxEase.quadOut});
-		FlxTween.tween(passFieldRing, {alpha: tag == 'pass' ? 1 : 0}, 0.15, {ease: FlxEase.quadOut});
+		FlxTween.tween(userFieldRing, {alpha: tag == 'user' ? 1 : 0.18}, 0.15, {ease: FlxEase.quadOut});
+		FlxTween.tween(emailFieldRing, {alpha: tag == 'email' ? 1 : 0.18}, 0.15, {ease: FlxEase.quadOut});
+		FlxTween.tween(passFieldRing, {alpha: tag == 'pass' ? 1 : 0.18}, 0.15, {ease: FlxEase.quadOut});
 	}
 
 	function animateBusyDots():Void
@@ -861,6 +920,104 @@ class LoginState extends MusicBeatState
 		});
 	}
 
+	/** 2FA adimina gec: kod alani + DOGRULA butonu. */
+	function enterCodeStep(masked:String):Void
+	{
+		_awaitCode = true;
+		mode = MODE_LOGIN;
+		FlxG.sound.play(Paths.sound('scrollMenu'));
+		PsychUIInputText.focusOn = null;
+		codeInput.text = '';
+		updateModeTexts();
+		applyLayout();
+		setModeVisibility();
+		applyCodeStepTexts(masked);
+		statusText.text = '';
+		PsychUIInputText.focusOn = codeInput;
+	}
+
+	/** Kod adimindan vazgec, normal giris formuna don. */
+	function leaveCodeStep():Void
+	{
+		if (!_awaitCode) return;
+		_awaitCode = false;
+		_pendingPass = null;
+		AuthManager.clearTwoFactor();
+		PsychUIInputText.focusOn = null;
+		codeInput.text = '';
+		updateModeTexts();
+		forgotText.text = tl('login_forgot', 'Şifremi unuttum');
+		backText.text = tl('login_skip', 'Atla');
+		applyLayout();
+		setModeVisibility();
+		statusText.text = '';
+	}
+
+	function applyCodeStepTexts(masked:String):Void
+	{
+		titleText.text = tl('login_2fa_title', 'İki Adımlı Doğrulama');
+		var hedef:String = (masked != null && masked.length > 0) ? masked : tl('login_2fa_mail', 'e-posta adresin');
+		subtitleText.text = tl('login_2fa_sent_a', 'Kod gönderildi: ') + hedef;
+		emailLabel.text = tl('login_2fa_code_label', 'DOĞRULAMA KODU');
+		submitText.text = tl('login_2fa_btn', 'DOĞRULA');
+		forgotText.text = tl('login_2fa_resend', 'Kodu tekrar gönder');
+		backText.text = tl('login_2fa_back', 'Vazgeç');
+	}
+
+	/** Kodu sunucuda dogrular; basariliysa oturum acilir. */
+	function submitCode():Void
+	{
+		if (_busy || _switching) return;
+		var code:String = codeInput.text.trim();
+		if (code.length != 6) { showError(tl('login_2fa_need6', '6 haneli kodu gir')); return; }
+
+		_busy = true;
+		setBtnBusy(true);
+		showStatus(tl('login_2fa_checking', 'Kod doğrulanıyor...'), C_MUTED);
+
+		AuthManager.verifyTwoFactor(code, function(ok:Bool, msg:String) {
+			_busy = false;
+			setBtnBusy(false);
+			if (ok) {
+				_awaitCode = false;
+				_pendingUser = null;
+				_pendingPass = null;
+				showStatus(tl('login_status_login_success', 'Giriş başarılı!'), C_GREEN);
+				FlxG.sound.play(Paths.sound('confirmMenu'));
+				#if ACHIEVEMENTS_ALLOWED
+				backend.AchievementSync.flushQueue();
+				#end
+				new FlxTimer().start(0.8, function(_) { goBack(); });
+			} else {
+				showError(msg);
+				codeInput.text = '';
+				PsychUIInputText.focusOn = codeInput;
+			}
+		});
+	}
+
+	/** Yeni kod iste (sifre yalnizca bellekte tutulur). */
+	function resendCode():Void
+	{
+		if (_busy || _switching) return;
+		if (_pendingUser == null || _pendingPass == null) {
+			leaveCodeStep();
+			showError(tl('login_2fa_relogin', 'Kod isteyemedik, tekrar giriş yap'));
+			return;
+		}
+		_busy = true;
+		setBtnBusy(true);
+		showStatus(tl('login_2fa_sending', 'Kod gönderiliyor...'), C_MUTED);
+		AuthManager.loginWithUsername(_pendingUser, _pendingPass, function(ok:Bool, msg:String) {
+			_busy = false;
+			setBtnBusy(false);
+			if (AuthManager.lastReason == "2fa_kod_gerekli")
+				showStatus(tl('login_2fa_sent', 'Yeni kod gönderildi.'), C_GREEN);
+			else if (!ok)
+				showError(msg);
+		});
+	}
+
 	function doSubmit():Void
 	{
 		if (_busy || _switching) return;
@@ -907,14 +1064,22 @@ class LoginState extends MusicBeatState
 				_busy = false;
 				setBtnBusy(false);
 				if (success) {
+					_pendingUser = null;
+					_pendingPass = null;
 					showStatus(tl('login_status_login_success', 'Giriş başarılı!'), C_GREEN);
 					FlxG.sound.play(Paths.sound('confirmMenu'));
 					#if ACHIEVEMENTS_ALLOWED
 					backend.AchievementSync.flushQueue();
 					#end
 					new FlxTimer().start(0.8, function(_) { goBack(); });
+				} else if (AuthManager.lastReason == "2fa_kod_gerekli") {
+					// Sifre dogru; kod e-postaya gitti. Token henuz yok.
+					enterCodeStep(AuthManager.pendingMaskedEmail);
 				} else showError(msg);
 			};
+
+			_pendingUser = email;
+			_pendingPass = pass;
 
 			// Her iki yol da ayni sunucu kapisini kullanir (captcha'yi atlayan
 			// engine-login fonksiyonu). E-posta da kullanici adi da kabul edilir.
@@ -943,7 +1108,9 @@ class LoginState extends MusicBeatState
 	function setBtnBusy(busy:Bool):Void
 	{
 		submitBtn.color = busy ? C_BTN_BUSY : C_BTN;
-		submitText.text = busy ? '' : (mode == MODE_REGISTER ? tl('login_btn_register', 'KAYIT OL') : tl('login_btn_login', 'GİRİŞ YAP'));
+		submitText.text = busy ? '' : (_awaitCode
+			? tl('login_2fa_btn', 'DOĞRULA')
+			: (mode == MODE_REGISTER ? tl('login_btn_register', 'KAYIT OL') : tl('login_btn_login', 'GİRİŞ YAP')));
 		for (dot in busyDots)
 			dot.visible = busy;
 		_btnHovered = false;

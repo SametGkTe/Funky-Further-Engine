@@ -7,182 +7,253 @@ import flixel.util.FlxColor;
 import flixel.tweens.FlxTween;
 import flixel.tweens.FlxEase;
 import backend.MusicBeatSubstate;
+import backend.ui.FeUI;
 
-class PickDownloadMethodSubState extends MusicBeatSubstate {
+/**
+ * İndirme yöntemi seçimi.
+ *
+ * Eski hâli: düz siyah kutu + iki renkli dikdörtgen, ikon yok, hiyerarşi yok.
+ * Yeni hâli: Arena tarzı kart — üstte kaynak rozeti (GitHub / MediaFire ikonu),
+ * altında iki seçenek kartı (ikon + başlık + açıklama + "önerilən" etiketi).
+ *
+ * Seçenek anlamları değişmedi: "auto" = oyun içinde indir+kur, "manual" = tarayıcı.
+ */
+class PickDownloadMethodSubState extends MusicBeatSubstate
+{
 	var packName:String;
 	var onPick:String->Void;
+	var source:String;
 	var selected:Int = 0;
 
-	var box:FlxSprite;
-	var titleText:FlxText;
+	var overlay:FlxSprite;
+	var card:FlxSprite;
+	var header:FlxText;
 	var packText:FlxText;
-	var btnAuto:FlxSprite;
-	var btnManual:FlxSprite;
-	var btnAutoLabel:FlxText;
-	var btnManualLabel:FlxText;
+	var titleText:FlxText;
 	var hintText:FlxText;
+
+	var sourceChip:FlxSprite;
+	var sourceText:FlxText;
+
+	var optA:FlxSprite;
+	var optB:FlxSprite;
+	var optAIcon:FlxSprite;
+	var optBIcon:FlxSprite;
+	var optATitle:FlxText;
+	var optBTitle:FlxText;
+	var optASub:FlxText;
+	var optBSub:FlxText;
+	var badge:FlxSprite;
+	var badgeText:FlxText;
+
 	var closed:Bool = false;
 
-	public function new(packName:String, onPick:String->Void) {
+	static inline var CARD_W_MAX:Int = 720;
+	static inline var CARD_H:Int = 424;
+	static inline var PAD:Int = 28;
+
+	public function new(packName:String, onPick:String->Void, ?source:String)
+	{
 		super();
 		this.packName = packName;
 		this.onPick = onPick;
+		this.source = source == null ? "" : source;
 	}
 
-	override function create():Void {
+	override function create():Void
+	{
 		super.create();
 
-		var bg = new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xAA000000);
-		add(bg);
+		overlay = new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xFF000000);
+		overlay.alpha = 0.72;
+		overlay.scrollFactor.set();
+		add(overlay);
 
-		var boxW:Int = Std.int(Math.min(520, FlxG.width - 60));
-		var boxH:Int = 250;
-		var boxX:Int = Std.int((FlxG.width - boxW) / 2);
-		var boxY:Int = Std.int((FlxG.height - boxH) / 2);
+		var cardW:Int = Std.int(Math.min(CARD_W_MAX, FlxG.width - 80));
+		var cardX:Int = Std.int((FlxG.width - cardW) / 2);
+		var cardY:Int = Std.int((FlxG.height - CARD_H) / 2);
 
-		box = new FlxSprite(boxX, boxY).makeGraphic(boxW, boxH, 0xFF0D1117);
-		box.alpha = 0;
-		add(box);
+		card = FeUI.panel(cardX, cardY, cardW, CARD_H, FeUI.PANEL, FeUI.BORDER, 16);
+		card.alpha = 0;
+		add(card);
 
-		var border = new FlxSprite(boxX - 2, boxY - 2).makeGraphic(boxW + 4, boxH + 4, 0xFF0D9488);
-		border.alpha = 0;
-		add(border);
+		// ── üst satır: eyebrow + kaynak rozeti ──
+		header = FeUI.eyebrow(cardX + PAD, cardY + 24, 300, "Modpack kurulumu", FeUI.FAINT);
+		header.alpha = 0;
+		add(header);
 
-		titleText = new FlxText(0, boxY + 26, FlxG.width, "İNDİRME YÖNTEMİ SEÇİN", 20);
-		titleText.setFormat("VCR OSD Mono", 20, FlxColor.WHITE, CENTER);
-		titleText.alpha = 0;
-		add(titleText);
+		if (source == "github" || source == "mediafire")
+		{
+			sourceChip = FeUI.iconChip(source, 26, FeUI.sourceChipColor(source), FeUI.TEXT, 8);
+			sourceChip.x = cardX + cardW - PAD - 96;
+			sourceChip.y = cardY + 20;
+			sourceChip.alpha = 0;
+			add(sourceChip);
 
-		packText = new FlxText(0, boxY + 58, FlxG.width, packName, 13);
-		packText.setFormat("VCR OSD Mono", 13, 0xFF94A3B8, CENTER);
+			sourceText = FeUI.label(sourceChip.x + 34, cardY + 26, 90, FeUI.sourceLabel(source), FeUI.FS_SMALL, FeUI.MUTED);
+			sourceText.alpha = 0;
+			add(sourceText);
+		}
+
+		packText = FeUI.label(cardX + PAD, cardY + 44, cardW - PAD * 2, packName, FeUI.FS_TITLE, FeUI.TEXT);
 		packText.alpha = 0;
 		add(packText);
 
-		var btnW:Int = Std.int(boxW * 0.42);
-		var btnH:Int = 74;
+		var div:FlxSprite = FeUI.divider(cardX + PAD, cardY + 92, cardW - PAD * 2, FeUI.BORDER_SOFT);
+		add(div);
+
+		titleText = FeUI.label(cardX + PAD, cardY + 112, cardW - PAD * 2, "Nasıl indirmek istersin?", FeUI.FS_BODY, FeUI.MUTED);
+		titleText.alpha = 0;
+		add(titleText);
+
+		// ── iki seçenek kartı ──
 		var gap:Int = 16;
-		var btnsY:Int = boxY + 104;
-		var autoX:Int = boxX + Std.int((boxW - btnW * 2 - gap) / 2);
+		var optW:Int = Std.int((cardW - PAD * 2 - gap) / 2);
+		var optH:Int = 168;
+		var optY:Int = cardY + 148;
 
-		btnAuto = new FlxSprite(autoX, btnsY).makeGraphic(btnW, btnH, 0xFF0D9488);
-		btnAuto.alpha = 0;
-		add(btnAuto);
+		optA = FeUI.panel(cardX + PAD, optY, optW, optH, FeUI.PANEL_2, FeUI.BORDER_SOFT, 14);
+		optA.alpha = 0;
+		add(optA);
 
-		btnAutoLabel = new FlxText(autoX, btnsY + 16, btnW, "OTOMATİK", 16);
-		btnAutoLabel.setFormat("VCR OSD Mono", 16, FlxColor.WHITE, CENTER);
-		btnAutoLabel.alpha = 0;
-		add(btnAutoLabel);
+		optB = FeUI.panel(cardX + PAD + optW + gap, optY, optW, optH, FeUI.PANEL_2, FeUI.BORDER_SOFT, 14);
+		optB.alpha = 0;
+		add(optB);
 
-		var autoSub = new FlxText(autoX, btnsY + 40, btnW, "(Önerilir)", 10);
-		autoSub.setFormat("VCR OSD Mono", 10, 0xFFD1FAE5, CENTER);
-		autoSub.alpha = 0;
-		add(autoSub);
+		optAIcon = FeUI.iconChip("bolt", 44, FeUI.ACCENT_SOFT, FeUI.ACCENT, 12);
+		optAIcon.x = optA.x + 24;
+		optAIcon.y = optA.y + 24;
+		optAIcon.alpha = 0;
+		add(optAIcon);
 
-		var manualX:Int = autoX + btnW + gap;
-		btnManual = new FlxSprite(manualX, btnsY).makeGraphic(btnW, btnH, 0xFF1F2937);
-		btnManual.alpha = 0;
-		add(btnManual);
+		optBIcon = FeUI.iconChip("wrench", 44, FeUI.PANEL_3, FeUI.MUTED, 12);
+		optBIcon.x = optB.x + 24;
+		optBIcon.y = optB.y + 24;
+		optBIcon.alpha = 0;
+		add(optBIcon);
 
-		btnManualLabel = new FlxText(manualX, btnsY + 24, btnW, "MANUEL", 16);
-		btnManualLabel.setFormat("VCR OSD Mono", 16, 0xFFCBD5E1, CENTER);
-		btnManualLabel.alpha = 0;
-		add(btnManualLabel);
+		optATitle = FeUI.label(optA.x + 24, optA.y + 84, optW - 48, "Otomatik", 20, FeUI.TEXT);
+		optATitle.alpha = 0;
+		add(optATitle);
 
-		hintText = new FlxText(0, boxY + boxH - 40, FlxG.width, "[←/→] Seç  |  [ENTER] Onayla  |  [ESC] İptal", 11);
-		hintText.setFormat("VCR OSD Mono", 11, 0xFF666666, CENTER);
+		optBTitle = FeUI.label(optB.x + 24, optB.y + 84, optW - 48, "Manuel", 20, FeUI.TEXT);
+		optBTitle.alpha = 0;
+		add(optBTitle);
+
+		optASub = FeUI.label(optA.x + 24, optA.y + 114, optW - 48, "Oyun içinde indirilir ve kurulur", FeUI.FS_SMALL, FeUI.FAINT);
+		optASub.alpha = 0;
+		add(optASub);
+
+		optBSub = FeUI.label(optB.x + 24, optB.y + 114, optW - 48, "Tarayıcıda indirme sayfası açılır", FeUI.FS_SMALL, FeUI.FAINT);
+		optBSub.alpha = 0;
+		add(optBSub);
+
+		// "önerilen" etiketi
+		badge = FeUI.panel(optW - 96, 14, 82, 22, FeUI.ACCENT_SOFT, 0, 11);
+		badge.x = optA.x + optW - 96;
+		badge.y = optA.y + 14;
+		badge.alpha = 0;
+		add(badge);
+
+		badgeText = FeUI.label(badge.x, badge.y + 5, badge.width, "ÖNERİLEN", 10, FeUI.ACCENT, "center");
+		badgeText.alpha = 0;
+		add(badgeText);
+
+		hintText = FeUI.label(cardX + PAD, cardY + CARD_H - 40, cardW - PAD * 2,
+			"[←/→] Seç    [ENTER] Onayla    [ESC] İptal", FeUI.FS_SMALL, FeUI.FAINT);
 		hintText.alpha = 0;
 		add(hintText);
 
-		box.alpha = 0.95;
-		border.alpha = 1;
-		FlxTween.tween(titleText, {alpha: 1}, 0.15);
-		FlxTween.tween(packText, {alpha: 1}, 0.15);
-		FlxTween.tween(btnAuto, {alpha: 1}, 0.15);
-		FlxTween.tween(btnManual, {alpha: 1}, 0.15);
-		FlxTween.tween(btnAutoLabel, {alpha: 1}, 0.15);
-		FlxTween.tween(btnManualLabel, {alpha: 1}, 0.15);
-		FlxTween.tween(autoSub, {alpha: 1}, 0.15);
-		FlxTween.tween(hintText, {alpha: 1}, 0.15);
+		var targets:Array<FlxSprite> = [card, header, packText, titleText, optA, optB, optAIcon, optBIcon,
+			optATitle, optBTitle, optASub, optBSub, badge, badgeText, hintText];
+		if (sourceChip != null) targets.push(sourceChip);
+		if (sourceText != null) targets.push(sourceText);
+
+		for (t in targets)
+			FlxTween.tween(t, {alpha: 1}, 0.18, {ease: FlxEase.quadOut});
 
 		updateSelection();
 	}
 
-	function updateSelection():Void {
-		btnAuto.color = selected == 0 ? 0xFF0D9488 : 0xFF16222E;
-		btnManual.color = selected == 1 ? 0xFF0D9488 : 0xFF16222E;
-		btnAutoLabel.color = selected == 0 ? FlxColor.WHITE : 0xFF64748B;
-		btnManualLabel.color = selected == 1 ? FlxColor.WHITE : 0xFF64748B;
+	function updateSelection():Void
+	{
+		var aSel:Bool = selected == 0;
+
+		FeUI.repaint(optA, aSel ? 0xFF1A1730 : FeUI.PANEL_2, aSel ? FeUI.ACCENT : FeUI.BORDER_SOFT, 14);
+		FeUI.repaint(optB, aSel ? FeUI.PANEL_2 : 0xFF1A1730, aSel ? FeUI.BORDER_SOFT : FeUI.ACCENT, 14);
+
+		optATitle.color = aSel ? FeUI.TEXT : FeUI.MUTED;
+		optBTitle.color = aSel ? FeUI.MUTED : FeUI.TEXT;
 	}
 
-	function confirm():Void {
+	function confirm():Void
+	{
 		if (closed) return;
 		closed = true;
 
 		FlxG.sound.play(Paths.sound('confirmMenu'));
-
 		var picked:String = selected == 0 ? "auto" : "manual";
 
-		FlxTween.tween(box, {alpha: 0}, 0.15, {
+		FlxTween.tween(card, {alpha: 0}, 0.12, {
 			onComplete: function(_) {
 				close();
 				if (onPick != null) onPick(picked);
 			}
 		});
-		FlxTween.tween(titleText, {alpha: 0}, 0.12);
-		FlxTween.tween(packText, {alpha: 0}, 0.12);
-		FlxTween.tween(btnAuto, {alpha: 0}, 0.12);
-		FlxTween.tween(btnManual, {alpha: 0}, 0.12);
-		FlxTween.tween(btnAutoLabel, {alpha: 0}, 0.12);
-		FlxTween.tween(btnManualLabel, {alpha: 0}, 0.12);
-		FlxTween.tween(hintText, {alpha: 0}, 0.12);
+		if (overlay != null) FlxTween.tween(overlay, {alpha: 0}, 0.12);
 	}
 
-	function cancelOut():Void {
+	function cancelOut():Void
+	{
 		if (closed) return;
 		closed = true;
-
 		FlxG.sound.play(Paths.sound('cancelMenu'));
 		close();
 	}
 
-	override function update(elapsed:Float):Void {
+	override function update(elapsed:Float):Void
+	{
 		super.update(elapsed);
 
 		if (closed) return;
 
-		if (controls.UI_LEFT_P || controls.UI_RIGHT_P) {
+		if (controls.UI_LEFT_P || controls.UI_RIGHT_P)
+		{
 			selected = selected == 0 ? 1 : 0;
 			updateSelection();
 			FlxG.sound.play(Paths.sound('scrollMenu'));
 		}
-		if (controls.ACCEPT) {
+
+		// fare ile seçim
+		var overA:Bool = FlxG.mouse.overlaps(optA);
+		var overB:Bool = FlxG.mouse.overlaps(optB);
+
+		if (overA && selected != 0)
+		{
+			selected = 0;
+			updateSelection();
+		}
+		else if (overB && selected != 1)
+		{
+			selected = 1;
+			updateSelection();
+		}
+
+		if (FlxG.mouse.justPressed && (overA || overB))
+		{
 			confirm();
 			return;
 		}
-		if (controls.BACK) {
-			cancelOut();
+
+		if (controls.ACCEPT)
+		{
+			confirm();
 			return;
 		}
-
-		if (FlxG.mouse.overlaps(btnAuto)) {
-			if (selected != 0) {
-				selected = 0;
-				updateSelection();
-			}
-			if (FlxG.mouse.justPressed) {
-				confirm();
-				return;
-			}
-		}
-		if (FlxG.mouse.overlaps(btnManual)) {
-			if (selected != 1) {
-				selected = 1;
-				updateSelection();
-			}
-			if (FlxG.mouse.justPressed) {
-				confirm();
-				return;
-			}
+		if (controls.BACK)
+		{
+			cancelOut();
+			return;
 		}
 	}
 }

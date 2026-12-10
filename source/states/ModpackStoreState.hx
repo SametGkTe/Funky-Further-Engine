@@ -22,6 +22,7 @@ import backend.modpack.ModDeltaInstaller;
 import backend.modpack.ModpackCatalogTypes;
 import backend.update.SafeHttp;
 import substates.PickDownloadMethodSubState;
+import backend.ui.FeUI;
 
 enum StoreScreenState {
 	Loading;
@@ -93,13 +94,27 @@ class ModpackStoreState extends MusicBeatState {
 	var dragList:Bool = false;
 	var dragStartY:Float = 0.0;
 
-	var barBorder:FlxSprite;
 	var barBg:FlxSprite;
 	var barFill:FlxSprite;
 	var percentText:FlxText;
 	var sizeText:FlxText;
 	var speedText:FlxText;
 	var phaseText:FlxText;
+
+	// ── Arena tarzı kurulum kartı ──
+	var progCard:FlxSprite;
+	var progEyebrow:FlxText;
+	var progSourceIcon:FlxSprite;
+	var progSourceText:FlxText;
+	var progStepIcon:Array<FlxSprite> = [];
+	var progStepText:Array<FlxText> = [];
+	var progStepLine:Array<FlxSprite> = [];
+	var progCancel:FlxText;
+	var progBarW:Int = 600;
+	var progBarX:Int = 0;
+	var progBarY:Int = 0;
+	var currentSource:String = "";
+	var progEta:FlxText;
 
 	static final GRID_COLS:Int = 3;
 	static final CARDS_PER_PAGE:Int = 6; // 3 x 2
@@ -244,34 +259,99 @@ class ModpackStoreState extends MusicBeatState {
 	}
 
 	function createProgressUI():Void {
-		var barY:Int = FlxG.height - 108;
-		barBorder = new FlxSprite(30 - 1, barY - 1).makeGraphic(FlxG.width - 58 + 2, 18 + 2, 0xFF333333);
-		barBorder.visible = false;
-		add(barBorder);
-		barBg = new FlxSprite(30, barY).makeGraphic(FlxG.width - 58, 18, 0xFF1A1A1A);
-		barBg.visible = false;
-		add(barBg);
-		barFill = new FlxSprite(30, barY).makeGraphic(1, 18, ACCENT);
-		barFill.visible = false;
-		add(barFill);
-		percentText = new FlxText(0, barY - 22, FlxG.width, "", 13);
-		percentText.setFormat("VCR OSD Mono", 13, FlxColor.WHITE, CENTER);
-		percentText.visible = false;
-		add(percentText);
-		sizeText = new FlxText(0, barY + 22, FlxG.width - 40, "", 11);
-		sizeText.setFormat("VCR OSD Mono", 11, 0xFF666666, RIGHT);
-		sizeText.visible = false;
-		add(sizeText);
-		speedText = new FlxText(40, barY + 22, FlxG.width / 2, "", 11);
-		speedText.setFormat("VCR OSD Mono", 11, 0xFF666666, LEFT);
-		speedText.visible = false;
-		add(speedText);
-		phaseText = new FlxText(0, 0, FlxG.width, "", 22);
-		phaseText.setFormat("VCR OSD Mono", 22, FlxColor.WHITE, CENTER);
-		phaseText.screenCenter();
-		phaseText.y -= 40;
+		// Kart: ekranın ortasında, sabit ölçülü panel
+		var cardW:Int = Std.int(Math.min(680, FlxG.width - 120));
+		var cardH:Int = 316;
+		var cardX:Int = Std.int((FlxG.width - cardW) / 2);
+		var cardY:Int = Std.int(FlxG.height / 2 - cardH / 2);
+		var pad:Int = 30;
+
+		progCard = FeUI.panel(cardX, cardY, cardW, cardH, FeUI.PANEL, FeUI.BORDER, 16);
+		progCard.visible = false;
+		add(progCard);
+
+		progEyebrow = FeUI.eyebrow(cardX + pad, cardY + 24, cardW - pad * 2, "Kurulum", FeUI.FAINT);
+		progEyebrow.visible = false;
+		add(progEyebrow);
+
+		// sağ üst: kaynak rozeti (GitHub / MediaFire / bağlantı)
+		progSourceIcon = FeUI.iconChip("download", 26, FeUI.PANEL_3, FeUI.MUTED, 8);
+		progSourceIcon.x = cardX + cardW - pad - 26 - 92;
+		progSourceIcon.y = cardY + 18;
+		progSourceIcon.visible = false;
+		add(progSourceIcon);
+
+		progSourceText = FeUI.label(progSourceIcon.x + 34, cardY + 25, 100, "", FeUI.FS_SMALL, FeUI.MUTED);
+		progSourceText.visible = false;
+		add(progSourceText);
+
+		// aşama yazısı
+		phaseText = FeUI.label(cardX + pad, cardY + 62, cardW - pad * 2, "", 18, FeUI.TEXT);
 		phaseText.visible = false;
 		add(phaseText);
+
+		// büyük yüzde
+		percentText = FeUI.label(cardX + pad, cardY + 92, 220, "0%", FeUI.FS_HUGE, FeUI.TEXT);
+		percentText.visible = false;
+		add(percentText);
+
+		// sağda boyut
+		sizeText = FeUI.label(cardX + cardW - pad - 260, cardY + 116, 260, "", FeUI.FS_SMALL, FeUI.MUTED, "right");
+		sizeText.visible = false;
+		add(sizeText);
+
+		// ilerleme çubuğu (ince, yuvarlak uçlu)
+		progBarW = cardW - pad * 2;
+		progBarX = cardX + pad;
+		progBarY = cardY + 158;
+
+		barBg = FeUI.panel(progBarX, progBarY, progBarW, 8, FeUI.PANEL_3, 0, 4);
+		barBg.visible = false;
+		add(barBg);
+
+		barFill = FeUI.panel(progBarX, progBarY, 1, 8, FeUI.ACCENT, 0, 4);
+		barFill.visible = false;
+		add(barFill);
+
+		// alt bilgi satırı: hız / kalan süre
+		speedText = FeUI.label(cardX + pad, progBarY + 18, 240, "", FeUI.FS_SMALL, FeUI.MUTED);
+		speedText.visible = false;
+		add(speedText);
+
+		progEta = FeUI.label(cardX + cardW - pad - 240, progBarY + 18, 240, "", FeUI.FS_SMALL, FeUI.MUTED, "right");
+		progEta.visible = false;
+		add(progEta);
+
+		// adım göstergesi: 1 İndir → 2 Kur → 3 Hazır
+		var stepW:Int = Std.int((progBarW - 60) / 3);
+		var stepY:Int = cardY + 222;
+		var labels:Array<String> = ["İNDİR", "KUR", "HAZIR"];
+		for (i in 0...3) {
+			var sx:Int = progBarX + i * (stepW + 30);
+			var ic:FlxSprite = FeUI.iconChip(i == 2 ? "check" : (i == 0 ? "download" : "wrench"), 24, FeUI.PANEL_3, FeUI.FAINT, 7);
+			ic.x = sx;
+			ic.y = stepY;
+			ic.visible = false;
+			add(ic);
+			progStepIcon.push(ic);
+
+			var tx:FlxText = FeUI.label(sx + 32, stepY + 6, stepW - 32, labels[i], 11, FeUI.FAINT);
+			tx.visible = false;
+			add(tx);
+			progStepText.push(tx);
+
+			if (i < 2) {
+				var ln:FlxSprite = FeUI.divider(sx + 32 + 58, stepY + 12, stepW - 96, FeUI.BORDER_SOFT);
+				ln.visible = false;
+				add(ln);
+				progStepLine.push(ln);
+			}
+		}
+
+		progCancel = FeUI.label(cardX + pad, cardY + cardH - 34, cardW - pad * 2,
+			"[ESC] İptal et", FeUI.FS_SMALL, FeUI.FAINT, "right");
+		progCancel.visible = false;
+		add(progCancel);
 	}
 
 	function fetchStore():Void {
@@ -539,7 +619,7 @@ class ModpackStoreState extends MusicBeatState {
 		add(includesTitle);
 
 		var listTop:Int = topY + 116;
-		var linksReserve:Int = 150;
+		var linksReserve:Int = 210;
 		var listH:Int = (bottomY - listTop) - linksReserve;
 
 		scrollTrack = new FlxSprite(rightX + rightW - 8, listTop).makeGraphic(4, listH, 0xFF222222);
@@ -550,41 +630,48 @@ class ModpackStoreState extends MusicBeatState {
 		scrollThumb.visible = false;
 		add(scrollThumb);
 
-		linksTitle = new FlxText(rightX, bottomY - 122, rightW, "İNDİRME LİNKLERİ:", 14);
-		linksTitle.setFormat("VCR OSD Mono", 14, ACCENT, LEFT);
+		linksTitle = FeUI.eyebrow(rightX, bottomY - 172, rightW, "İndirme kaynakları", FeUI.FAINT);
 		linksTitle.visible = false;
 		add(linksTitle);
 
+		// ÖNEMLİ: linkRow dizisi [satır0, satır1, etiket0, etiket1] sırasında
+		// olmalı; eski kod [satır0, etiket0, satır1, etiket1] yapıyordu ve bu yüzden
+		// hover/görünürlük hesapları kayıyordu (ikinci satır hep gizleniyordu).
 		for (i in 0...2) {
-			var y:Int = bottomY - 96 + i * 40;
-			var row = new FlxSprite(rightX, y).makeGraphic(rightW, 40, FlxColor.BLACK);
-			row.alpha = 0.7;
+			var kind:String = i == 0 ? "mediafire" : "github";
+			var host:String = i == 0 ? "mediafire.com" : "github.com";
+			var ry:Int = bottomY - 144 + i * 64;
+
+			var row:FlxSprite = FeUI.panel(rightX, ry, rightW, 56, FeUI.PANEL_2, FeUI.BORDER_SOFT, 12);
 			row.visible = false;
 			add(row);
 			linkRow.push(row);
 
-			var logo = new FlxSprite(rightX + 6, y + 5).makeGraphic(24, 24, i == 0 ? 0xFF1565C0 : 0xFF0F172A);
+			var logo:FlxSprite = FeUI.iconChip(kind, 30, FeUI.sourceChipColor(kind), FeUI.TEXT, 9);
+			logo.x = rightX + 13;
+			logo.y = ry + 13;
 			logo.visible = false;
 			add(logo);
 			linkLogo.push(logo);
 
-			var logoText = new FlxText(rightX + 6, y + 7, 24, i == 0 ? "MF" : "GH", 10);
-			logoText.setFormat("VCR OSD Mono", 10, FlxColor.WHITE, CENTER);
+			var logoText:FlxText = FeUI.label(rightX + 54, ry + 32, rightW - 150, host, 10, FeUI.FAINT);
 			logoText.visible = false;
 			add(logoText);
 			linkLogoText.push(logoText);
 
-			var label = new FlxText(rightX + 38, y + 3, 90, i == 0 ? "MediaFire" : "GitHub", 12);
-			label.setFormat("VCR OSD Mono", 12, 0xFF94A3B8, LEFT);
-			label.visible = false;
-			add(label);
-			linkRow.push(label);
-
-			var txt = new FlxText(rightX + 38, y + 18, rightW - 50, "", 10);
-			txt.setFormat("VCR OSD Mono", 10, 0xFFCBD5E1, LEFT);
+			var txt:FlxText = FeUI.label(rightX + rightW - 150, ry + 21, 138, "", FeUI.FS_SMALL, FeUI.MUTED, "right");
 			txt.visible = false;
 			add(txt);
 			linkText.push(txt);
+		}
+
+		for (i in 0...2) {
+			var kind2:String = i == 0 ? "mediafire" : "github";
+			var ry2:Int = bottomY - 144 + i * 64;
+			var label:FlxText = FeUI.label(rightX + 54, ry2 + 10, rightW - 150, FeUI.sourceLabel(kind2), FeUI.FS_BODY, FeUI.TEXT);
+			label.visible = false;
+			add(label);
+			linkRow.push(label);
 		}
 	}
 
@@ -841,7 +928,7 @@ class ModpackStoreState extends MusicBeatState {
 				FlxG.sound.play(Paths.sound('confirmMenu'));
 				showBrowse();
 			}
-		}));
+		}, FeUI.sourceOf(link)));
 	}
 
 	function startPackDownload(link:String):Void {
@@ -865,6 +952,7 @@ class ModpackStoreState extends MusicBeatState {
 
 		hideDetail();
 		screenState = Downloading;
+		setSource(link);
 		showProgress();
 		phaseText.text = "İndiriliyor...";
 		phaseText.color = FlxColor.WHITE;
@@ -872,7 +960,7 @@ class ModpackStoreState extends MusicBeatState {
 		titleText.text = displayName;
 		targetProgress = 0;
 		currentProgress = 0;
-		controlsText.text = "[ESC] İptal";
+		controlsText.text = ""; // kartın kendi ipucu var
 
 		var expectedBytes:Float = mp.fileSizeBytes != null ? mp.fileSizeBytes : -1;
 
@@ -1059,21 +1147,65 @@ class ModpackStoreState extends MusicBeatState {
 	}
 
 	function showProgress():Void {
-		barBorder.visible = true;
+		progCard.visible = true;
+		progEyebrow.visible = true;
+		progSourceIcon.visible = true;
+		progSourceText.visible = true;
+		progCancel.visible = true;
+		progEta.visible = true;
 		barBg.visible = true;
 		barFill.visible = true;
 		percentText.visible = true;
 		sizeText.visible = true;
 		speedText.visible = true;
+		phaseText.visible = true;
+		for (t in progStepIcon) t.visible = true;
+		for (t in progStepText) t.visible = true;
+		for (t in progStepLine) t.visible = true;
+		updateStepIndicator();
 	}
 
 	function hideProgress():Void {
-		barBorder.visible = false;
+		progCard.visible = false;
+		progEyebrow.visible = false;
+		progSourceIcon.visible = false;
+		progSourceText.visible = false;
+		progCancel.visible = false;
+		progEta.visible = false;
 		barBg.visible = false;
 		barFill.visible = false;
 		percentText.visible = false;
 		sizeText.visible = false;
 		speedText.visible = false;
+		phaseText.visible = false;
+		for (t in progStepIcon) t.visible = false;
+		for (t in progStepText) t.visible = false;
+		for (t in progStepLine) t.visible = false;
+	}
+
+	/** 1 İndir → 2 Kur → 3 Hazır adım göstergesini duruma göre boyar. */
+	function updateStepIndicator():Void {
+		var active:Int = 0;
+		if (screenState == Installing) active = 1;
+		else if (screenState == Complete) active = 2;
+
+		for (i in 0...progStepText.length) {
+			var done:Bool = i < active || screenState == Complete;
+			var cur:Bool = i == active && screenState != Complete;
+			var col:Int = done ? FeUI.OK : (cur ? FeUI.TEXT : FeUI.FAINT);
+			progStepText[i].color = col;
+			FeUI.repaint(progStepIcon[i], done ? FeUI.OK_SOFT : (cur ? FeUI.ACCENT_SOFT : FeUI.PANEL_3), 0, 7);
+			progStepIcon[i].alpha = 1;
+		}
+	}
+
+	/** Kaynağı (GitHub/MediaFire) rozet olarak göster. */
+	function setSource(url:String):Void {
+		var kind:String = FeUI.sourceOf(url);
+		if (kind == "") kind = "download";
+		currentSource = kind;
+		progSourceIcon.pixels = FeUI.iconChipBitmap(kind, 26, FeUI.sourceChipColor(kind), FeUI.TEXT, 8);
+		progSourceText.text = kind == "download" ? "Bağlantı" : FeUI.sourceLabel(kind);
 	}
 
 	function showError(msg:String):Void {
@@ -1188,16 +1320,19 @@ class ModpackStoreState extends MusicBeatState {
 			}
 		}
 
-		if (barFill.visible) {
+		if (barFill != null && barFill.visible) {
 			currentProgress += (targetProgress - currentProgress) * elapsed * 8;
 			if (Math.abs(currentProgress - targetProgress) < 0.001)
 				currentProgress = targetProgress;
 
-			var barW:Int = FlxG.width - 58;
-			var fillW:Int = Std.int(Math.max(1, barW * currentProgress));
-			var barColor:Int = screenState == Installing ? 0xFF3B82F6 : ACCENT;
-			barFill.makeGraphic(fillW, 18, barColor);
+			var fillW:Int = Std.int(Math.max(1, progBarW * currentProgress));
+			var barColor:Int = screenState == Complete ? FeUI.OK : (screenState == Installing ? FeUI.OK : FeUI.ACCENT);
+			barFill.pixels = FeUI.panelBitmap(fillW, 8, barColor, 0, 4);
+			barFill.x = progBarX;
+			barFill.y = progBarY;
 			percentText.text = '${Math.round(currentProgress * 100)}%';
+			percentText.color = barColor;
+			updateStepIndicator();
 		}
 
 		if (searchFocused) {
@@ -1338,7 +1473,7 @@ class ModpackStoreState extends MusicBeatState {
 			if (FlxG.mouse.overlaps(linkRow[i])) {
 				if (hoveredLink != i) {
 					hoveredLink = i;
-					linkRow[i].color = 0xFF1F2937;
+					FeUI.repaint(linkRow[i], FeUI.PANEL_3, FeUI.BORDER, 12);
 				}
 				if (FlxG.mouse.justPressed) {
 					FlxG.sound.play(Paths.sound('confirmMenu'));
@@ -1347,7 +1482,7 @@ class ModpackStoreState extends MusicBeatState {
 					return;
 				}
 			} else if (hoveredLink == i) {
-				linkRow[i].color = 0xFF111827;
+				FeUI.repaint(linkRow[i], FeUI.PANEL_2, FeUI.BORDER_SOFT, 12);
 				hoveredLink = -1;
 			}
 		}

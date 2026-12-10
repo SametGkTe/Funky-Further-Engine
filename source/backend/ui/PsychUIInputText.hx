@@ -5,6 +5,7 @@ import flixel.input.keyboard.FlxKey;
 import flixel.util.FlxDestroyUtil;
 import flash.events.KeyboardEvent;
 import lime.system.Clipboard;
+import openfl.events.TextEvent;
 
 enum abstract AccentCode(Int) from Int from UInt to Int to UInt
 {
@@ -40,6 +41,14 @@ class PsychUIInputText extends FlxSpriteGroup
 	static final KEY_ACUTE = 180;
 
 	public static var focusOn(default, set):PsychUIInputText = null;
+
+	/**
+	 * İşletim sistemi gerçek metin girdisi (TextEvent.TEXT_INPUT) gönderiyor mu?
+	 * true olduğunda basılabilir karakterler TEXT_INPUT'tan alınır; böylece
+	 * Shift/AltGr ile üretilen karakterler (Türkçe Q'da Shift+1 = "!", AltGr+Q = "@")
+	 * doğru gelir. KEY_DOWN tabanlı eski yol bunları yanlış üretiyordu.
+	 */
+	static var _textInputSeen:Bool = false;
 
 	public var name:String;
 	public var bg:FlxSprite;
@@ -86,6 +95,7 @@ class PsychUIInputText extends FlxSpriteGroup
 		this.text = text;
 
 		FlxG.stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
+		FlxG.stage.addEventListener(TextEvent.TEXT_INPUT, onTextInput);
 	}
 	
 	public var selectIndex:Int = -1;
@@ -223,6 +233,16 @@ class PsychUIInputText extends FlxSpriteGroup
 
 		static final ignored:Array<FlxKey> = [SHIFT, CONTROL, ESCAPE];
 		if(ignored.contains(flxKey)) return;
+
+		// Metin girişi çalışıyorsa basılabilir karakterleri oradan al; burada da
+		// eklemek çift karaktere ve yanlış karaktere ("!" yerine "1") yol açar.
+		// Düzenleme tuşları (oklar, silme, enter...) her durumda burada işlenir.
+		var isEditingKey:Bool = (flxKey == FlxKey.LEFT || flxKey == FlxKey.RIGHT
+			|| flxKey == FlxKey.UP || flxKey == FlxKey.DOWN
+			|| flxKey == FlxKey.HOME || flxKey == FlxKey.END || flxKey == FlxKey.INSERT
+			|| flxKey == FlxKey.BACKSPACE || flxKey == FlxKey.DELETE
+			|| flxKey == FlxKey.ESCAPE || flxKey == FlxKey.ENTER || flxKey == FlxKey.TAB);
+		if(_textInputSeen && !isEditingKey) return;
 
 		var lastAccent = _nextAccent;
 		switch(keyCode)
@@ -375,6 +395,25 @@ class PsychUIInputText extends FlxSpriteGroup
 		updateCaret();
 	}
 
+	/**
+	 * Klavye düzeni + Shift/AltGr dönüşümünü işletim sistemi yapar; biz yalnızca
+	 * hazır karakteri alırız. Türkçe Q için doğru yol budur.
+	 */
+	function onTextInput(e:TextEvent):Void
+	{
+		_textInputSeen = true;
+		if(focusOn != this) return;
+
+		var incoming:String = e.text;
+		if(incoming == null || incoming.length < 1) return;
+
+		e.preventDefault();
+		_nextAccent = NONE;
+		for(i in 0...incoming.length)
+			_typeLetter(incoming.charCodeAt(i));
+		updateCaret();
+	}
+
 	public dynamic function onPressEnter(e:KeyboardEvent)
 	{
 		FlxG.stage.window.textInputEnabled = false;
@@ -384,6 +423,16 @@ class PsychUIInputText extends FlxSpriteGroup
 	public var unfocus:Void->Void;
 	public static function set_focusOn(v:PsychUIInputText)
 	{
+		if(v != null)
+		{
+			try
+			{
+				if(FlxG.stage != null && FlxG.stage.window != null)
+					FlxG.stage.window.textInputEnabled = true;
+			}
+			catch(e:Dynamic) {}
+		}
+
 		if(focusOn != null && focusOn != v && focusOn.exists)
 		{
 			if(focusOn.unfocus != null) focusOn.unfocus();

@@ -2224,6 +2224,34 @@ class PlayState extends MusicBeatState
 		return start + (lane + 0.5) * laneW - strumW / 2;
 	}
 
+	/**
+	 * STATİK mania şerit yardımcıları.
+	 *
+	 * Neden: dokunmatik hitbox (`source/mobile/objects/Hitbox.hx`) PlayState'in
+	 * örneğine erişemeden şerit yerleşimini bilmek zorunda. Formül, yukarıdaki
+	 * örnek metotlarla AYNI; tek fark, kolon sayısının parametre olarak
+	 * verilebilmesi (hitbox kurulurken sahne henüz hazır olmayabilir).
+	 */
+	public static function getManiaLaneWidthFor(mania:Int = 0):Float
+	{
+		var cols:Int = (mania > 0) ? mania : getManiaColumns();
+		if (cols < 1) cols = 4;
+		var playWidth:Float = ClientPrefs.data.middleScroll ? FlxG.width : FlxG.width / 2;
+		return playWidth / cols;
+	}
+
+	/** Mania şeridinin X konumu — oyuncunun gerçek ok konumuyla hizalı. */
+	public static function getManiaStrumXFor(lane:Int, mania:Int = 0, side:Int = 0):Float
+	{
+		var cols:Int = (mania > 0) ? mania : getManiaColumns();
+		if (cols < 1) cols = 4;
+		if (lane < 0) lane = 0;
+		var laneW:Float = getManiaLaneWidthFor(cols);
+		var strumW:Float = Note.swagWidth * Math.min(1, laneW / Note.swagWidth);
+		var start:Float = ClientPrefs.data.middleScroll ? 0 : FlxG.width / 2;
+		return start + (lane + 0.5) * laneW - strumW / 2;
+	}
+
 	public static function getExtraKeys():Int
 	{
 		if (instance != null && instance.luaExtraKeys >= 0) return instance.luaExtraKeys;

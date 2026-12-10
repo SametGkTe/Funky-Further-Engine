@@ -271,7 +271,7 @@ class DownloadManager {
 				// Sertifika doğrulama + SNI: MITM'e karşı açık kalmamak için açıkça zorla.
 				try {
 					sslSocket.verifyCert = true;
-					sslSocket.hostname = host;
+					sslSocket.setHostname(host);
 				} catch (e:Dynamic) {}
 				socket = sslSocket;
 				#else
@@ -529,7 +529,7 @@ class DownloadManager {
 				// Sertifika doğrulama + SNI: MITM'e karşı açık kalmamak için açıkça zorla.
 				try {
 					sslSocket.verifyCert = true;
-					sslSocket.hostname = host;
+					sslSocket.setHostname(host);
 				} catch (e:Dynamic) {}
 				socket = sslSocket;
 				#else
@@ -843,7 +843,8 @@ class DownloadManager {
 			return '$scheme://$host$location';
 		if (StringTools.startsWith(location, "https://") || StringTools.startsWith(location, "http://"))
 			return location;
-		// göreli yol → mevcut isteğin dizinine göre çöz		var dir = path.indexOf("/") != -1 ? path.substr(0, path.lastIndexOf("/")) : "";
+		// göreli yol → mevcut isteğin dizinine göre çöz
+		var dir = path.indexOf("/") != -1 ? path.substr(0, path.lastIndexOf("/")) : "";
 		return '$scheme://$host$dir/$location';
 	}
 

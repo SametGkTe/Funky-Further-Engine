@@ -15,6 +15,14 @@ class AuthManager {
     public static var currentBadge:String = null;
     public static var currentAvatarUrl:String = null;
 
+    // --- iki adimli dogrulama (e-posta kodu) akisi ---
+    // engine-login v4: sifre dogruysa ama hesapta 2FA aciksa token verilmez,
+    // e-postaya 6 haneli kod gonderilir. Kod dogrulaninca oturum acilir.
+    public static var lastReason:String = "";
+    public static var pendingChallenge:String = null;
+    public static var pendingUsername:String = null;
+    public static var pendingMaskedEmail:String = null;
+
     // Ultra Streak
     public static var currentUltraStreak:Int = 0;
     public static var currentUltraStreakBest:Int = 0;
@@ -166,27 +174,8 @@ class AuthManager {
                 }
 
                 if (Reflect.field(parsed, "ok") == true) {
-                    var access:String = null;
-                    var refresh:String = null;
-                    var uid:String = null;
-
-                    if (Reflect.hasField(parsed, "access_token") && Reflect.field(parsed, "access_token") != null)
-                        access = Std.string(Reflect.field(parsed, "access_token"));
-                    if (Reflect.hasField(parsed, "refresh_token") && Reflect.field(parsed, "refresh_token") != null)
-                        refresh = Std.string(Reflect.field(parsed, "refresh_token"));
-                    if (Reflect.hasField(parsed, "user_id") && Reflect.field(parsed, "user_id") != null)
-                        uid = Std.string(Reflect.field(parsed, "user_id"));
-
-                    if (access == null || access == "") {
-                        callback(false, 'Oturum acilamadi.');
-                        return;
-                    }
-
-                    SupabaseClient.saveToken(access, uid != null ? uid : "");
-                    if (refresh != null && refresh != "" && refresh != "null")
-                        SupabaseClient.saveRefreshToken(refresh);
-
-                    loadProfile(access, callback);
+                    lastReason = "";
+                    _applySession(parsed, callback);
                     return;
                 }
 
@@ -194,18 +183,131 @@ class AuthManager {
                 if (Reflect.hasField(parsed, "reason") && Reflect.field(parsed, "reason") != null)
                     reason = Std.string(Reflect.field(parsed, "reason"));
 
+                lastReason = reason;
+
+                // 2FA: sifre dogru, e-postaya kod gonderildi. Token YOK.
+                if (reason == "2fa_kod_gerekli") {
+                    // Sunucu cozulmus kullanici adini dondurur (oyuncu e-posta da girmis olabilir)
+                    var serverUser:String = _field(parsed, "username");
+                    pendingUsername = (serverUser != null && serverUser != "") ? serverUser : identifier;
+                    pendingChallenge = _field(parsed, "challenge");
+                    pendingMaskedEmail = _field(parsed, "hedef");
+                    callback(false, "Iki adimli dogrulama: e-postana 6 haneli kod gonderdik.");
+                    return;
+                }
+
+                if (reason == "2fa_bekle") {
+                    var bekle:String = _field(parsed, "bekle");
+                    callback(false, "Kod yeni gonderildi. " + (bekle != null ? bekle + " saniye" : "Biraz") + " sonra tekrar dene.");
+                    return;
+                }
+                if (reason == "2fa_cok_fazla") {
+                    callback(false, "Cok fazla kod istedin. 1 saat sonra tekrar dene.");
+                    return;
+                }
+
                 var msg:String = "Giris yapilamadi.";
                 switch (reason) {
                     case "hatali_giris": msg = "Kullanici adi veya sifre hatali.";
                     case "cok_fazla_deneme": msg = "Cok fazla hatali deneme. 10 dakika sonra tekrar dene.";
                     case "eksik_alan": msg = "Kullanici adi ve sifre gerekli.";
-                    case "2fa_gerekli": msg = "Bu hesapta 2 adimli dogrulama acik. Oyun icinden giris yapilamaz - siteden giris yap.";
                     case "sunucu_yogun": msg = "Sunucu su an yogun, birkac dakika sonra tekrar dene.";
                     default: msg = "Giris yapilamadi. (" + reason + ")";
                 }
                 callback(false, msg);
             }
         );
+    }
+
+    static function _field(d:Dynamic, name:String):String {
+        if (d == null) return null;
+        if (!Reflect.hasField(d, name)) return null;
+        var v = Reflect.field(d, name);
+        return v == null ? null : Std.string(v);
+    }
+
+    /** Sunucudan gelen basarili oturum cevabini kaydeder ve profilini yukler. */
+    static function _applySession(parsed:Dynamic, callback:Bool->String->Void):Void {
+        var access:String = _field(parsed, "access_token");
+        var refresh:String = _field(parsed, "refresh_token");
+        var uid:String = _field(parsed, "user_id");
+
+        if (access == null || access == "") {
+            callback(false, 'Oturum acilamadi.');
+            return;
+        }
+
+        SupabaseClient.saveToken(access, uid != null ? uid : "");
+        if (refresh != null && refresh != "" && refresh != "null")
+            SupabaseClient.saveRefreshToken(refresh);
+
+        loadProfile(access, callback);
+    }
+
+    /**
+     * 2FA faz 2: e-postaya gelen 6 haneli kodu dogrular.
+     * Basarili olursa sunucu oturumu iki adimli dogrulanmis olarak isaretler
+     * (twofa_sessions) ve tokenlari dondurur.
+     */
+    public static function verifyTwoFactor(code:String, callback:Bool->String->Void):Void {
+        var clean:String = code == null ? "" : StringTools.trim(code.split(" ").join(""));
+        if (pendingChallenge == null || pendingUsername == null) {
+            callback(false, "Dogrulama oturumu yok. Tekrar giris yap.");
+            return;
+        }
+        if (clean.length != 6) {
+            callback(false, "6 haneli kodu gir.");
+            return;
+        }
+
+        SupabaseClient.postAsync(
+            "/functions/v1/engine-login",
+            { phase: "code", username: pendingUsername, challenge: pendingChallenge, code: clean },
+            "",
+            function(status:Int, data:String) {
+                trace('[AuthManager] engine-login (kod) status=' + status);
+
+                if (status < 200 || status >= 300) {
+                    callback(false, 'Sunucuya ulasilamadi. HTTP ' + status);
+                    return;
+                }
+
+                var parsed:Dynamic = null;
+                try { parsed = haxe.Json.parse(data); } catch (e:Dynamic) { parsed = null; }
+                if (parsed == null) {
+                    callback(false, 'Beklenmeyen sunucu cevabi.');
+                    return;
+                }
+
+                if (Reflect.field(parsed, "ok") == true) {
+                    lastReason = "";
+                    pendingChallenge = null;
+                    pendingUsername = null;
+                    pendingMaskedEmail = null;
+                    _applySession(parsed, callback);
+                    return;
+                }
+
+                var reason:String = _field(parsed, "reason");
+                lastReason = reason == null ? "" : reason;
+                var kalan:String = _field(parsed, "kalan");
+                var msg:String = "Kod dogrulanamadi.";
+                if (reason == "yanlis") msg = "Kod yanlis." + (kalan != null ? " (" + kalan + " deneme kaldi)" : "");
+                else if (reason == "suresi_doldu") msg = "Kodun suresi doldu. Yeni kod iste.";
+                else if (reason == "kullanilmis") msg = "Bu kod zaten kullanilmis. Yeni kod iste.";
+                else if (reason == "cok_fazla_deneme") msg = "Cok fazla yanlis deneme. Yeni kod iste.";
+                else if (reason == "hatali_kod") msg = "Kod gecersiz.";
+                callback(false, msg);
+            }
+        );
+    }
+
+    /** 2FA akisini iptal et (menuden cikinca). */
+    public static function clearTwoFactor():Void {
+        pendingChallenge = null;
+        pendingUsername = null;
+        pendingMaskedEmail = null;
+        lastReason = "";
     }
 
     public static function login(
