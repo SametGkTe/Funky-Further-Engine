@@ -34,9 +34,7 @@ async function main() {
   });
 
   app.get("/api/onlinecount", (_req, res) => {
-    // TODO(henüz gerçek değil): presence tabanlı canlı sayaç implemente edilecek;
-    // şimdilik yer tutucu — her zaman "0" döner.
-    res.type("text").send("0");
+    res.set("Cache-Control", "no-store").type("text").send(String(FurtherRoom.getOnlinePlayerCount()));
   });
 
   app.get("/health", (_req, res) => res.send("ok"));

@@ -7,6 +7,9 @@ import states.editors.MasterEditorMenu;
 import options.OptionsState;
 
 import backend.update.UpdateChecker;
+#if GAMEPLAY_PROFILER
+import backend.GameplayProfiler;
+#end
 
 enum MainMenuColumn {
 	LEFT;
@@ -74,6 +77,9 @@ class MainMenuState extends MusicBeatState
 	static var showOutdatedWarning:Bool = true;
 	override function create()
 	{
+		#if GAMEPLAY_PROFILER
+		var menuCreateStart:Float = GameplayProfiler.start();
+		#end
 		super.create();
 
 		#if MODS_ALLOWED
@@ -119,17 +125,30 @@ class MainMenuState extends MusicBeatState
 		add(menuItems);
 
 		// Faz 3: Custom Menus — mevcut butonların ALTINA eklenir (istenen davranış)
+		#if GAMEPLAY_PROFILER
+		var customMenuScanStart:Float = GameplayProfiler.start();
+		#end
 		backend.further.CustomMenuManager.rescan();
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.reportOnce("MainMenu.customMenuScan", customMenuScanStart);
+		#end
 		for (m in backend.further.CustomMenuManager.menus)
 			optionShit.push('custom_' + m.id);
 
 		// 6+ öğede hepsi ekrana sığsın diye dinamik aralık (eski formülle ~birebir)
 		var nItems:Int = optionShit.length;
-		var spacing:Float = (nItems <= 5) ? 140 : Math.min(140.0, 620.0 / nItems);
+		var spacing:Float = nItems > 0 ? Math.min(140.0, FlxG.height / nItems) : 140.0;
+		var menuTop:Float = (FlxG.height - nItems * spacing) / 2;
 		for (num => option in optionShit)
 		{
-			var y:Float = 360 - ((nItems - 1) * spacing) / 2 - 61 + num * spacing;
+			var y:Float = menuTop + num * spacing;
 			var item:FlxSprite = createMenuItem(option, 0, y);
+			// The selected atlas frames can be taller than idle frames (up to 200px).
+			// Fit each item to its vertical slot so six menu entries don't overlap.
+			var maxFrameHeight:Float = getMenuItemMaxFrameHeight(item, 'selected');
+			var fitScale:Float = Math.min(1, Math.max(0.1, (spacing - 2) / maxFrameHeight));
+			item.scale.set(fitScale, fitScale);
+			item.updateHitbox();
 			item.screenCenter(X);
 		}
 
@@ -187,6 +206,9 @@ class MainMenuState extends MusicBeatState
 			UpdateChecker.instance.checkAllUpdatesIncludingDelta(function(pending:Bool) {
 				if (pending) setupModpackBadge();
 			});
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.reportOnce("MainMenu.create", menuCreateStart);
+		#end
 	}
 
 	function setupModpackBadge():Void
@@ -286,6 +308,25 @@ class MainMenuState extends MusicBeatState
 		menuItem.scrollFactor.set();
 		menuItems.add(menuItem);
 		return menuItem;
+	}
+
+	function getMenuItemMaxFrameHeight(item:FlxSprite, animationName:String):Float
+	{
+		var maxHeight:Float = item != null ? item.frameHeight : 0;
+		if (item == null || item.frames == null) return maxHeight;
+
+		var animation = item.animation.getByName(animationName);
+		if (animation == null) return maxHeight;
+
+		for (frameIndex in animation.frames)
+		{
+			if (frameIndex < 0 || frameIndex >= item.frames.frames.length) continue;
+			var frame = item.frames.frames[frameIndex];
+			if (frame != null && frame.sourceSize != null)
+				maxHeight = Math.max(maxHeight, frame.sourceSize.y);
+		}
+
+		return maxHeight > 0 ? maxHeight : 1;
 	}
 
 	var selectedSomethin:Bool = false;

@@ -1,0 +1,86 @@
+name: Release 1.7.1 (Draft)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2022
+            buildArgs: windows
+            setupCommand: '.\setup\windows.bat'
+            artifactName: windowsBuild-x86_64
+            artifactPath: 'export\release\windows\bin\*'
+          - name: Android
+            os: macos-15
+            buildArgs: android
+            setupCommand: sh ./setup/unix.sh
+            artifactName: androidBuild
+            artifactPath: |
+              export/release/android/bin/app/build/outputs/apk/release/*.apk
+              export/release/android/bin/app/build/outputs/bundle/release/*.aab
+    uses: ./.github/workflows/build.yml
+    with:
+      name: ${{ matrix.name }}
+      os: ${{ matrix.os }}
+      setupCommand: ${{ matrix.setupCommand }}
+      buildArgs: ${{ matrix.buildArgs }}
+      artifactName: ${{ matrix.artifactName }}
+      artifactPath: ${{ matrix.artifactPath }}
+    secrets: inherit
+
+  draft-release:
+    name: Create draft release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: windowsBuild-x86_64
+          path: artifacts/windows
+
+      - name: Package Windows build
+        run: zip -r Further-Engine-Windows-x86_64.zip artifacts/windows
+
+      - name: Download Android build
+        uses: actions/download-artifact@v4
+        with:
+          name: androidBuild
+          path: artifacts/android
+
+      - name: Prepare Android release files
+        run: |
+          set -euo pipefail
+          APK=$(find artifacts/android -type f -name '*.apk' -print -quit)
+          AAB=$(find artifacts/android -type f -name '*.aab' -print -quit)
+          test -n "$APK" && test -n "$AAB"
+          mv "$APK" Further-Engine-Android.apk
+          mv "$AAB" Further-Engine-Android.aab
+
+      - name: Create draft GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Further Engine 1.7.1
+          tag_name: 1.7.1
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: false
+          fail_on_unmatched_files: true
+          body: |
+            Further Engine 1.7.1 yayın taslağı.
+
+            Windows ve Android çıktıları derlenip doğrulandıktan sonra bu taslağı inceleyip yayımlayın.
+            Android AAB, Play App Signing upload key'i ile imzalanır; GitHub Actions'ta güncel upload-key secrets gerekir.
+          files: |
+            Further-Engine-Windows-x86_64.zip
+            Further-Engine-Android.apk
+            Further-Engine-Android.aab

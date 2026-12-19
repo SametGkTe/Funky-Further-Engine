@@ -1,0 +1,35 @@
+name: Further Online Server
+
+on:
+  push:
+    paths:
+      - "further-server/**"
+      - ".github/workflows/server.yml"
+  pull_request:
+    paths:
+      - "further-server/**"
+      - ".github/workflows/server.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: further-server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: further-server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and smoke-test server
+        run: npm test

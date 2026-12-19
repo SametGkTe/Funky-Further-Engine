@@ -65,6 +65,7 @@ class UpdateChecker {
     public var cachedModpacks:Null<Array<RemoteModpackInfo>> = null;
     public var lastError:String = "";
     public var lastFetchOk:Bool = false;
+    var pendingFetchCallbacks:Array<CheckResult->Void> = [];
 
     public var hasPendingModpackUpdates:Bool = false;
 
@@ -195,6 +196,8 @@ class UpdateChecker {
     public function new() {}
 
     public function fetchModpackList(?callback:CheckResult->Void):Void {
+        if (callback != null)
+            pendingFetchCallbacks.push(callback);
         if (isChecking) return;
         isChecking = true;
 
@@ -202,18 +205,11 @@ class UpdateChecker {
         trace('[UpdateChecker] Modpack listesi çekiliyor: ' + urls.join(" | "));
 
         SafeHttp.getFirst(urls, ["User-Agent" => "Further-Engine-Updater"], function(data:String) {
-            isChecking = false;
-            lastFetchOk = true;
-            lastError = "";
-
             try {
                 var parsed:ModpackListData = cast Json.parse(data);
 
                 if (parsed.modpacks == null) {
-                    if (onError != null)
-                        onError("modpacks alanı bulunamadı.");
-                    if (callback != null)
-                        callback(emptyResult());
+                    dispatchFetchCallbacks(emptyResult(), "modpacks alanı bulunamadı.");
                     return;
                 }
 
@@ -238,28 +234,28 @@ class UpdateChecker {
                 lastResult = result;
 
                 trace('[UpdateChecker] ${parsed.modpacks.length} modpack bulundu, ${updates.length} güncelleme mevcut.');
-
-                if (callback != null)
-                    callback(result);
-
+                dispatchFetchCallbacks(result);
             } catch (e:Dynamic) {
-                if (onError != null)
-                    onError('JSON parse hatası: ${Std.string(e)}');
-                if (callback != null)
-                    callback(emptyResult());
+                dispatchFetchCallbacks(emptyResult(), 'JSON parse hatası: ${Std.string(e)}');
             }
         }, function(error:String) {
-            isChecking = false;
-            lastFetchOk = false;
-            lastError = error != null ? error : "";
-
             trace('[UpdateChecker] Liste alınamadı: $error');
-            if (onError != null)
-                onError('Bağlantı hatası: $error');
-
-            if (callback != null)
-                callback(emptyResult());
+            dispatchFetchCallbacks(emptyResult(), 'Bağlantı hatası: $error');
         });
+    }
+
+    function dispatchFetchCallbacks(result:CheckResult, ?error:String):Void {
+        isChecking = false;
+        lastFetchOk = error == null;
+        lastError = error != null ? error : "";
+
+        var callbacks = pendingFetchCallbacks;
+        pendingFetchCallbacks = [];
+
+        if (error != null && onError != null)
+            onError(error);
+        for (cb in callbacks)
+            if (cb != null) cb(result);
     }
 
 	function findUpdates(remoteList:Array<RemoteModpackInfo>):Array<ModpackUpdateInfo> {

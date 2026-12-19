@@ -57,7 +57,9 @@ jobs:
             buildArgs: "android"
             setupCommand: sh ./setup/unix.sh
             artifactName: androidBuild
-            artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
+            artifactPath: |
+              export/release/android/bin/app/build/outputs/apk/release/*.apk
+              export/release/android/bin/app/build/outputs/bundle/release/*.aab
 
           - name: iOS
             os: macos-15
@@ -124,8 +126,13 @@ jobs:
           name: androidBuild
           path: /home/runner/artifacts/android
 
-      - name: Move Android APK
-        run: mv /home/runner/artifacts/android/*.apk /home/runner/Further-Engine-Android.apk
+      - name: Move Android APK and App Bundle
+        run: |
+          APK=$(find /home/runner/artifacts/android -type f -name '*.apk' -print -quit)
+          AAB=$(find /home/runner/artifacts/android -type f -name '*.aab' -print -quit)
+          test -n "$APK" && test -n "$AAB"
+          mv "$APK" /home/runner/Further-Engine-Android.apk
+          mv "$AAB" /home/runner/Further-Engine-Android.aab
 
       - name: Download iOS Build
         uses: actions/download-artifact@v4
@@ -148,4 +155,5 @@ jobs:
             /home/runner/Further-Engine-MacOS-x86_64.zip
             /home/runner/Further-Engine-MacOS-arm64.zip
             /home/runner/Further-Engine-Android.apk
+            /home/runner/Further-Engine-Android.aab
             /home/runner/Further-Engine-IOS.ipa

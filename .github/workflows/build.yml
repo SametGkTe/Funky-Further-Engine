@@ -44,7 +44,7 @@ jobs:
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.internal.launcher.welcomeMessageEnabled=false"
       TERM: dumb
       CI: "true"
-      ANDROID_GRADLE_TASK: assembleRelease
+      ANDROID_GRADLE_TASK: assembleRelease bundleRelease
 
     steps:
       - name: Checkout
@@ -171,10 +171,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${KS_B64:-}" ]; then
-            echo "Keystore secret'i tanimli degil."
-            echo "UYARI: packageRelease 'missing storeFile' hatasi verecek."
-            exit 0
+          if [ -z "${KS_B64:-}" ] || [ -z "${KS_PASS:-}" ] || [ -z "${KS_ALIAS:-}" ] || [ -z "${KS_ALIAS_PASS:-}" ]; then
+            echo "Android release icin gerekli upload-key secrets eksik. unsigned APK artifact'i uretilmeyecek."
+            exit 1
           fi
 
           APP_DIR="export/release/android/bin/app"
@@ -315,10 +314,9 @@ jobs:
           echo "=== APK klasoru: $APK_DIR ==="
           ls -la "$APK_DIR"
 
-          if [ -z "${KS_B64:-}" ]; then
-            echo "ANDROID_KEYSTORE_BASE64 secret'i tanimli degil - imzalama atlaniyor."
-            echo "Cikti imzasiz APK olacak, cihaza kurulamaz."
-            exit 0
+          if [ -z "${KS_B64:-}" ] || [ -z "${KS_PASS:-}" ] || [ -z "${KS_ALIAS:-}" ] || [ -z "${KS_ALIAS_PASS:-}" ]; then
+            echo "Android release icin gerekli upload-key secrets eksik; imzalama basarisiz."
+            exit 1
           fi
 
           TARGET=$(ls "$APK_DIR"/*-unsigned.apk 2>/dev/null | head -n1 || true)
@@ -372,6 +370,21 @@ jobs:
           rm -f "export/release/android/bin/app/signing.properties" 2>/dev/null || true
           echo "=== son durum ==="
           ls -la "$APK_DIR"
+
+      - name: Verify Play Store App Bundle
+        if: success() && inputs.name == 'Android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB_DIR="export/release/android/bin/app/build/outputs/bundle/release"
+          AAB=$(find "$AAB_DIR" -maxdepth 1 -type f -name "*.aab" -print -quit)
+          if [ -z "$AAB" ]; then
+            echo "Play Store AAB bulunamadi: $AAB_DIR"
+            exit 1
+          fi
+          jarsigner -verify "$AAB" >/dev/null
+          echo "Imzali AAB dogrulandi: $AAB"
+          ls -lh "$AAB"
 
       - name: Make IPA
         if: success() && inputs.name == 'iOS'

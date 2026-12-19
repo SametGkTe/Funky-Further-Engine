@@ -129,7 +129,7 @@ class FreeplayCatalog
 		return Language.getPhrase('freeplay_other_mods', 'Diger Modlar');
 	}
 
-	public static function ensureLoaded():Array<FreeplayEntry>
+	public static function ensureLoaded(weeksAlreadyReloaded:Bool = false):Array<FreeplayEntry>
 	{
 		var wantQuick:Bool = ClientPrefs.data.quickFreeplay;
 		var sig:String = currentSignature();
@@ -143,7 +143,7 @@ class FreeplayCatalog
 				return entries;
 		}
 
-		rebuild(!wantQuick);
+		rebuild(!wantQuick, weeksAlreadyReloaded);
 		saveDisk(sig);
 		return entries;
 	}
@@ -505,9 +505,10 @@ class FreeplayCatalog
 		return true;
 	}
 
-	static function rebuild(heavy:Bool):Void
+	static function rebuild(heavy:Bool, weeksAlreadyReloaded:Bool = false):Void
 	{
-		WeekData.reloadWeekFiles(false);
+		if (!weeksAlreadyReloaded)
+			WeekData.reloadWeekFiles(false);
 		entries = [];
 		_packCache = null;
 		_packByFolder = null;

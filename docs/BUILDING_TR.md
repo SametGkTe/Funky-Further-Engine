@@ -98,6 +98,8 @@ lime build ios -final -nosign
 
 ## Android Derlemesi için!
 
+Google Play yayını ve upload-key secret'ları için [Android imzalama rehberini](ANDROID_SIGNING_TR.md) takip et. Bu depoda geçmişte kullanılan anahtar sızmış kabul edildiğinden, onu tekrar kullanma.
+
 Android derlemesinden önce Lime'a araç yollarını tanıtman gerek:
 
 ```bash
@@ -107,10 +109,11 @@ haxelib run lime config JAVA_HOME /jdk17/yolu
 haxelib run lime config ANDROID_SETUP true
 ```
 
-Bu Projenin paket adı `com.sametgkte.furtherengine` olarak tanımlıdır. APK çıktısı genellikle şurada oluşur:
+Bu projenin paket adı `com.sametgkte.furtherengine` olarak tanımlıdır. Debug/release APK ve Play Store'a gönderilecek imzalı AAB çıktıları şuralarda oluşur:
 
 ```text
 export/release/android/bin/app/build/outputs/apk/release/
+export/release/android/bin/app/build/outputs/bundle/release/
 ```
 
 ## Proje Özelliklerini Kişileştirme
@@ -149,7 +152,7 @@ Depodaki GitHub Actions iş akışı aşağıdaki hedefler için çıktı ürete
 - Android ARMv7/ARM64
 - iOS
 
-Manuel CI derlemesi başlatmak için deponun **Actions** sekmesinden uygun Derlemeyi seçip **Run workflow** kullanabilirsin.
+Manuel CI derlemesi başlatmak için deponun **Actions** sekmesinden uygun Derlemeyi seçip **Run workflow** kullanabilirsin. 1.7.1 için **Release 1.7.1 (Draft)** Windows + Android derlemesi yapar ve imzalı APK/AAB içeren bir GitHub taslağı oluşturur; taslağı inceleyip yayımlamak yine sana kalır. Android job'ı yeni/kabul edilmiş Play upload-key secrets'ları olmadan bilerek başarısız olur.
 
 ## Sorun bildirirken
 

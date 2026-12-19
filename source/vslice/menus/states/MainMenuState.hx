@@ -16,9 +16,14 @@ import states.editors.MasterEditorMenu;
 import vslice.menus.StickerSubState;
 import backend.update.UpdateChecker;
 import backend.Language;
+#if GAMEPLAY_PROFILER
+import backend.GameplayProfiler;
+#end
 
 class MainMenuState extends MusicBeatState
 {
+    static final OPTION_IDS:Array<String> = ['story_mode', 'freeplay', 'mods', 'credits', 'achievements', 'options', 'gallery'];
+
     public static var psychEngineVersion:String = UpdateConfig.CURRENT_ENGINE_VERSION;
     public static var curRow:Int = 0;
     public static var curCol:Int = 0;
@@ -123,6 +128,9 @@ class MainMenuState extends MusicBeatState
 
     override function create()
     {
+        #if GAMEPLAY_PROFILER
+        var menuCreateStart:Float = GameplayProfiler.start();
+        #end
         super.create();
 		
 		initDescriptions();
@@ -273,6 +281,9 @@ class MainMenuState extends MusicBeatState
         // Güncelleme mağazadan yapılınca clearModpackUpdates() ile bir daha çıkmaz.
         if (UpdateChecker.instance.hasPendingModpackUpdates)
             setupModpackBadge();
+        #if GAMEPLAY_PROFILER
+        GameplayProfiler.reportOnce("VSliceMainMenu.create", menuCreateStart);
+        #end
     }
 
     function setupModpackBadge():Void
@@ -438,15 +449,13 @@ class MainMenuState extends MusicBeatState
 
     function getOptionIndex(option:String):Int
     {
-        var allOptions = ['story_mode', 'freeplay', 'mods', 'credits', 'achievements', 'options', 'gallery'];
-        return allOptions.indexOf(option);
+        return OPTION_IDS.indexOf(option);
     }
 
     function getOptionFromIndex(index:Int):String
     {
-        var allOptions = ['story_mode', 'freeplay', 'mods', 'credits', 'achievements', 'options', 'gallery'];
-        if (index >= 0 && index < allOptions.length)
-            return allOptions[index];
+        if (index >= 0 && index < OPTION_IDS.length)
+            return OPTION_IDS[index];
         return 'story_mode';
     }
 

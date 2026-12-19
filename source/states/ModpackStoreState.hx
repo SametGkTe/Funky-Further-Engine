@@ -738,9 +738,9 @@ class ModpackStoreState extends MusicBeatState {
 		includeLines = ModpackLinkHelper.getIncludes(mp);
 		if (includeLines.length == 0) includeLines = ["(içerik listesi yok)"];
 
-		var listTop:Int = 96 + 116;
-		var listH:Int = (FlxG.height - 56 - listTop) - 150;
-		includeMaxVisible = Std.int(Math.max(1, listH / 20));
+		// Keep the visible item count inside the actual track; using a separate
+		// estimate here made long include lists overlap the download-source rows.
+		includeMaxVisible = Std.int(Math.max(1, scrollTrack.height / 20));
 		includeOffset = 0;
 		refreshIncludeList();
 
@@ -870,7 +870,7 @@ class ModpackStoreState extends MusicBeatState {
 		}
 
 		if (includeLines.length > includeMaxVisible) {
-			var trackH:Int = (FlxG.height - 56 - listTop) - 150;
+			var trackH:Int = Std.int(scrollTrack.height);
 			var thumbH:Int = Std.int(Math.max(18, trackH * (includeMaxVisible / includeLines.length)));
 			var thumbY:Float = listTop + (trackH - thumbH) * (includeOffset / maxOffset);
 			scrollThumb.visible = true;
@@ -1415,7 +1415,7 @@ class ModpackStoreState extends MusicBeatState {
 		if (FlxG.keys.justPressed.Q || FlxG.mouse.wheel > 0 #if mobile || mobileButtonJustPressed('Y') #end) changePage(-1);
 		if (FlxG.keys.justPressed.E || FlxG.mouse.wheel < 0 #if mobile || mobileButtonJustPressed('Z') #end) changePage(1);
 
-		// Grid navigasyonu (4 sütun)
+		// Grid navigasyonu (3 sütun)
 		var prevIndex:Int = selectedIndex;
 		if (controls.UI_LEFT_P) selectedIndex--;
 		if (controls.UI_RIGHT_P) selectedIndex++;
@@ -1441,8 +1441,9 @@ class ModpackStoreState extends MusicBeatState {
 						if (c != null)
 							c.selected = (c.ID == selectedIndex);
 				}
-				// Fare ile kartın kendisine tıklama (butonlar değil) → detay
-				if (FlxG.mouse.justPressed) {
+				// Kartın gövdesi detay açar; LINK/İNDİR düğmeleri kendi aksiyonunu yapar.
+				var overActionButton:Bool = FlxG.mouse.overlaps(card.linkBg) || FlxG.mouse.overlaps(card.dlBg);
+				if (FlxG.mouse.justPressed && !overActionButton) {
 					openDetail(card.ID);
 					return;
 				}

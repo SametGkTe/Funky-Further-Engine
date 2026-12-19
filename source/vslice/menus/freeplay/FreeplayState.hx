@@ -45,6 +45,9 @@ import shaders.StrokeShader;
 import shaders.AngleMask;
 import vslice.funkin.IntervalShake;
 import vslice.menus.StickerSubState;
+#if GAMEPLAY_PROFILER
+import backend.GameplayProfiler;
+#end
 import vslice.funkin.Scoring.ScoringRank;
 import flixel.addons.transition.FlxTransitionableState;
 import flixel.FlxBasic;
@@ -299,6 +302,9 @@ class FreeplayState extends MusicBeatSubstate
 
 	override function create():Void
 	{
+		#if GAMEPLAY_PROFILER
+		var menuCreateStart:Float = GameplayProfiler.start();
+		#end
 		SongMenuItem.reloadGlobalItemData();
 		var saveBox = VsliceOptions.LAST_MOD;
 		if (ModsHelper.isModDirEnabled(saveBox.mod_dir))
@@ -844,6 +850,9 @@ class FreeplayState extends MusicBeatSubstate
 			enterFromCharSel();
 			onDJIntroDone();
 		}
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.reportOnce("VSliceFreeplay.create", menuCreateStart);
+		#end
 	}
 
 	function createSearchBar():Void

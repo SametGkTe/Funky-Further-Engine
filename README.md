@@ -8,7 +8,7 @@
 
 **Further Engine, FNF Kullanıcıların Oyun deneyimini en iyi hale getirmeyi amaçlar diğer adı ile "Psych Engine Türkiye" olarak bilinir**
 
-[![Sürüm](https://img.shields.io/badge/sürüm-1.7.0-9a6bff?style=for-the-badge)](https://github.com/SametGkTe/Funky-Further-Engine/tags)
+[![Sürüm](https://img.shields.io/badge/sürüm-1.7.1-9a6bff?style=for-the-badge)](https://github.com/SametGkTe/Funky-Further-Engine/tags)
 [![Durum](https://img.shields.io/badge/durum-Release%202%20Beta%20Full-ff4fc8?style=for-the-badge)](#proje-durumu)
 [![Haxe](https://img.shields.io/badge/Haxe-OpenFL%20%2B%20HaxeFlixel-ea8220?style=for-the-badge&logo=haxe&logoColor=white)](https://haxe.org/)
 [![Lisans](https://img.shields.io/badge/Lisans-Apache%202.0-35e7ff?style=for-the-badge)](LICENSE)
@@ -23,7 +23,7 @@
 > [!NOT]
 > Further Engine SametGkTe tarafından yapılan bağımsız bir topluluk projesidir; The Funkin' Crew veya resmi Friday Night Funkin' ekibiyle bağlantılı değildir.
 
-[**Derleme rehberi**](docs/BUILDING_TR.md) · [**Modlama rehberi**](docs/MODDING_TR.md) · [**Hata bildir**](https://github.com/SametGkTe/Funky-Further-Engine/issues/new/choose)
+[**Derleme rehberi**](docs/BUILDING_TR.md) · [**Modlama rehberi**](docs/MODDING_TR.md) · [**Further Online dağıtımı**](docs/FURTHER_ONLINE_DEPLOYMENT_TR.md) · [**Hata bildir**](https://github.com/SametGkTe/Funky-Further-Engine/issues/new/choose)
 
 <table>
   <tr>
@@ -35,9 +35,9 @@
     </td>
     <td width="50%" valign="top">
       <h3>Modpackler</h3>
-      <p><strong>YAKINDA</strong></p>
+      <p><strong>Beta · 1 paket / 1 mod</strong></p>
       <img src="docs/img/modpack.png" alt="Mod Paketleri">
-      <p>Further için onaylanmış Modpackleri oyun içinden indir, içe aktar, güncelle veya kaldır. GitHub ve MediaFire kaynakları (Beta).</p>
+      <p>Further Modpack içerik kataloğundan eksik/değişen modları indirip günceller. Şu anki paket 1 mod ve yaklaşık 5,2 MiB içerir; tam modpack değildir.</p>
     </td>
   </tr>
   <tr>

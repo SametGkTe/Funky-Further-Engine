@@ -1,6 +1,7 @@
 package funkin.util;
 
 import flixel.util.FlxColor;
+import backend.update.UpdateConfig;
 
 /**
  * FNF uyumluluk shim'i (Constants) - MINIMAL.
@@ -13,7 +14,7 @@ class Constants
 {
 	public static final TITLE:String = 'Further Engine';
 	public static var VERSION(get, never):String;
-	static function get_VERSION():String return '1.7.0';
+	static function get_VERSION():String return UpdateConfig.CURRENT_ENGINE_VERSION;
 
 	// Renkler (FNF'deki gibi)
 	public static final COLOR_HEALTH_BAR_RED:FlxColor = 0xFFFF0000;

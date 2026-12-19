@@ -24,6 +24,12 @@ type SongPayload = {
  * - End: playerEnded gate
  */
 export class FurtherRoom extends Room<RoomState> {
+  private static readonly onlineSessions = new Set<string>();
+
+  static getOnlinePlayerCount(): number {
+    return FurtherRoom.onlineSessions.size;
+  }
+
   maxClients = MAX_PLAYERS;
   // autoDispose Room'da accessor (get/set) olarak tanımlı; alan olarak ezmek
   // TS2610'a yol açıyordu. Room'un varsayılanı zaten true (oda boşalınca imha).
@@ -331,6 +337,7 @@ export class FurtherRoom extends Room<RoomState> {
     if (isFirst) this.state.host = client.sessionId;
 
     this.state.players.set(client.sessionId, p);
+    FurtherRoom.onlineSessions.add(client.sessionId);
     this.broadcast("log", `${p.name} joined (${this.state.players.size}/${MAX_PLAYERS})`);
     console.log(`[FurtherRoom] ${this.roomId} join ${p.name} ${client.sessionId}`);
 
@@ -367,6 +374,7 @@ export class FurtherRoom extends Room<RoomState> {
     if (!p) {
       // Kayıt hiç oluşmadıysa (ör. protokol uyuşmazlığıyla reddedildiyse)
       // yalnızca yan kayıtları temizle.
+      FurtherRoom.onlineSessions.delete(client.sessionId);
       this.lastPong.delete(client.sessionId);
       this.clearBudgets(client.sessionId);
       return;
@@ -375,6 +383,7 @@ export class FurtherRoom extends Room<RoomState> {
     const name = p.name;
     const wasStarted = this.state.isStarted;
     this.state.players.delete(client.sessionId);
+    FurtherRoom.onlineSessions.delete(client.sessionId);
     this.lastPong.delete(client.sessionId);
     this.clearBudgets(client.sessionId);
 

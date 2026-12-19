@@ -34,6 +34,7 @@ art/build_html-debug.bat
 *.p12
 keystore-out/
 keystore.base64.txt
+upload-key.base64.txt
 sha256-fingerprint.txt
 SECRETS.txt
 

@@ -44,16 +44,17 @@ class OnlineMenuState extends MusicBeatState {
 		title.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
 		add(title);
 
-		var sub = new FlxText(0, 78, FlxG.width, "1v1 LAN  ·  protocol " + FurtherOnline.PROTOCOL, 16);
+		var sub = new FlxText(0, 78, FlxG.width, "1v1 · LAN / Internet  ·  protocol " + FurtherOnline.PROTOCOL, 16);
 		sub.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.GRAY, CENTER);
 		add(sub);
 
 		var help = new FlxText(60, 120, FlxG.width - 120,
-			"1) PC'de: cd further-server && npm start (port 2567)\n" +
-			"2) ADRES:\n" +
-			"   PC build: ws://127.0.0.1:2567\n" +
+			"1) Yerel server: cd further-server && npm start (port 2567)\n" +
+			"2) SERVER ADDRESS:\n" +
+			"   PC: ws://127.0.0.1:2567\n" +
 			"   Android EMULATOR: ws://10.0.2.2:2567\n" +
-			"   GERCEK TELEFON: ws://PC_LAN_IP:2567  (127.0.0.1 CALISMAZ)\n" +
+			"   GERCEK TELEFON (ayni ag): ws://PC_LAN_IP:2567\n" +
+			"   PUBLIC SERVER: wss://sunucu-alan-adin\n" +
 			"3) CREATE → kodu paylas → JOIN",
 			13);
 		help.setFormat(Paths.font("vcr.ttf"), 14, FlxColor.fromRGB(160, 160, 180), LEFT);

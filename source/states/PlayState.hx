@@ -10,6 +10,9 @@ import online.EmoteManager;
 import sys.thread.Thread;
 import backend.Highscore;
 import backend.StageData;
+#if GAMEPLAY_PROFILER
+import backend.GameplayProfiler;
+#end
 #if POLYMOD_ALLOWED
 import vslice.scripting.VSScriptRegistry;
 import vslice.scripting.VSScriptEventDispatcher;
@@ -2378,6 +2381,9 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+	#if GAMEPLAY_PROFILER
+		var profilerFrameStart:Float = GameplayProfiler.start();
+	#end
 	#if FURTHER_ONLINE
 		PlayStateSync.update(this, elapsed);
 		if (onlineHUD != null) onlineHUD.update();
@@ -2390,8 +2396,15 @@ class PlayState extends MusicBeatState
 			return;
 		}
 		#end
+		#if GAMEPLAY_PROFILER
+		var profilerVSlicePreStart:Float = GameplayProfiler.start();
+		#end
 		#if POLYMOD_ALLOWED
 		VSScriptEventDispatcher.dispatchPlayState('onUpdate', elapsed);
+		#end
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("vslice.update.pre", profilerVSlicePreStart);
+		var profilerCameraStart:Float = GameplayProfiler.start();
 		#end
 		if(!inCutscene && !paused && !freezeCamera) {
 			FlxG.camera.followLerp = 0.04 * cameraSpeed * playbackRate;
@@ -2406,16 +2419,35 @@ class PlayState extends MusicBeatState
 			}
 		}
 		else FlxG.camera.followLerp = 0;
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("gameplay.cameraUpdate", profilerCameraStart);
+		var profilerPsychPreStart:Float = GameplayProfiler.start();
+		#end
 		callOnScripts('onUpdate', [elapsed]);
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("psych.update.pre", profilerPsychPreStart);
+		var profilerFlixelStart:Float = GameplayProfiler.start();
+		#end
 
 		super.update(elapsed);
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("flixel.superUpdate", profilerFlixelStart);
+		var profilerVSlicePostStart:Float = GameplayProfiler.start();
+		#end
 
 		#if POLYMOD_ALLOWED
 		VSScriptEventDispatcher.dispatchPlayState('onUpdatePost', elapsed);
 		#end
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("vslice.update.post", profilerVSlicePostStart);
+		var profilerScriptSyncStart:Float = GameplayProfiler.start();
+		#end
 
 		setOnScripts('curDecStep', curDecStep);
 		setOnScripts('curDecBeat', curDecBeat);
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("psych.syncUpdateFields", profilerScriptSyncStart);
+		#end
 
 		if(botplayTxt != null && botplayTxt.visible) {
 			botplaySine += 180 * elapsed;
@@ -2513,11 +2545,18 @@ class PlayState extends MusicBeatState
 		}
 		doDeathCheck();
 
+		#if GAMEPLAY_PROFILER
+		var profilerSpawnStart:Float = 0;
+		var profilerNotesStart:Float = GameplayProfiler.start();
+		#end
 		if (unspawnNotes[0] != null)
 		{
 			var time:Float = spawnTime * playbackRate;
 			if(songSpeed < 1) time /= songSpeed;
 			if(unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
+			#if GAMEPLAY_PROFILER
+			profilerSpawnStart = GameplayProfiler.start();
+			#end
 
 			while (unspawnNotes.length > 0 && unspawnNotes[0].strumTime - Conductor.songPosition < time)
 			{
@@ -2531,6 +2570,9 @@ class PlayState extends MusicBeatState
 				var index:Int = unspawnNotes.indexOf(dunceNote);
 				unspawnNotes.splice(index, 1);
 			}
+			#if GAMEPLAY_PROFILER
+			GameplayProfiler.record("notes.spawn", profilerSpawnStart);
+			#end
 		}
 
 		if (generatedMusic)
@@ -2551,13 +2593,16 @@ class PlayState extends MusicBeatState
 						while(i < notes.length)
 						{
 							var daNote:Note = notes.members[i];
-							if(daNote == null) continue;
+							// A stale/null slot must not pin this while-loop to the same index.
+							if(daNote == null) { i++; continue; }
 
 							var strumGroup:FlxTypedGroup<StrumNote> = playerStrums;
 							if(!daNote.mustPress) strumGroup = opponentStrums;
 
 							var strum:StrumNote = strumGroup.members[daNote.noteData];
-							if (strum == null) continue; // Fucking Null
+							// Invalid lane indices have no receptor. Remove the unusable note;
+							// removal keeps the current index for the next member and avoids a freeze.
+							if (strum == null) { invalidateNote(daNote); continue; }
 							daNote.followStrumNote(strum, fakeCrochet, songSpeed / playbackRate);
 
 							if(daNote.mustPress)
@@ -2622,6 +2667,9 @@ class PlayState extends MusicBeatState
 			}
 			checkEventNote();
 		}
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("notes.updateAndEvents", profilerNotesStart);
+		#end
 
 		#if debug
 		if(!endingSong && !startingSong) {
@@ -2636,14 +2684,23 @@ class PlayState extends MusicBeatState
 		}
 		#end
 
+		#if GAMEPLAY_PROFILER
+		var profilerPsychPostStart:Float = GameplayProfiler.start();
+		#end
 		setOnScripts('botPlay', cpuControlled);
 		callOnScripts('onUpdatePost', [elapsed]);
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.record("psych.update.post", profilerPsychPostStart);
+		#end
 
 		if (PinnedNotes.active)
 			PinnedNotes.enforce(this, (60 / SONG.bpm) * 1000, songSpeed / playbackRate);
 
 		if (PinnedNotes.hudActive())
 			PinnedNotes.enforceHud(this);
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.endFrame(profilerFrameStart, elapsed);
+		#end
 	}
 
 	public dynamic function updateIconsScale(elapsed:Float)

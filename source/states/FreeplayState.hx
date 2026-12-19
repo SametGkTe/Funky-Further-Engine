@@ -5,6 +5,9 @@ import backend.Highscore;
 import backend.Song;
 import backend.Language;
 import backend.freeplay.FreeplayCatalog;
+#if GAMEPLAY_PROFILER
+import backend.GameplayProfiler;
+#end
 
 import objects.HealthIcon;
 import objects.MusicPlayer;
@@ -143,9 +146,18 @@ class FreeplayState extends MusicBeatState
 
 	override function create()
 	{
+		#if GAMEPLAY_PROFILER
+		var menuCreateStart:Float = GameplayProfiler.start();
+		#end
 		persistentUpdate = true;
 		PlayState.isStoryMode = false;
+		#if GAMEPLAY_PROFILER
+		var weekReloadStart:Float = GameplayProfiler.start();
+		#end
 		WeekData.reloadWeekFiles(false);
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.reportOnce("Freeplay.weekReload", weekReloadStart);
+		#end
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence(Language.getPhrase("freeplay_discord", "Menülerde"), null);
@@ -163,10 +175,19 @@ class FreeplayState extends MusicBeatState
 				[accept, reject]),
 				function() MusicBeatState.switchState(new states.editors.WeekEditorState()),
 				function() MusicBeatState.switchState(new states.MainMenuState())));
+			#if GAMEPLAY_PROFILER
+			GameplayProfiler.reportOnce("Freeplay.create", menuCreateStart);
+			#end
 			return;
 		}
 
+		#if GAMEPLAY_PROFILER
+		var catalogLoadStart:Float = GameplayProfiler.start();
+		#end
 		loadInitFromCatalog();
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.reportOnce("Freeplay.catalog", catalogLoadStart);
+		#end
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
@@ -284,6 +305,9 @@ class FreeplayState extends MusicBeatState
 		}
 
 		super.create();
+		#if GAMEPLAY_PROFILER
+		GameplayProfiler.reportOnce("Freeplay.create", menuCreateStart);
+		#end
 	}
 
 	inline function getRankLetter(rank:Null<ScoringRank>):String
@@ -847,9 +871,16 @@ class FreeplayState extends MusicBeatState
 		var visibleEnd:Int = Std.int(Math.min(dropdownItems.length, dropdownScrollOffset + dropdownMaxVisible));
 
 		var visibleCount:Int = visibleEnd - visibleStart;
-		var dropdownHeight:Int = visibleCount * DROPDOWN_ITEM_HEIGHT + 10;
-		dropdownBG.makeGraphic(SEARCH_BAR_WIDTH, Std.int(Math.max(dropdownHeight, 50)), FlxColor.TRANSPARENT);
-						flixel.util.FlxSpriteUtil.drawRoundRect(dropdownBG, 0, 0, SEARCH_BAR_WIDTH, Std.int(Math.max(dropdownHeight, 50)), 12, 12, FlxColor.fromRGB(25, 25, 35));
+		var dropdownHeight:Int = Std.int(Math.max(visibleCount * DROPDOWN_ITEM_HEIGHT + 10, 50));
+		// Keep the existing raster while the dropdown animates; only recreate it when
+		// its dimensions change (e.g. a different result count or scroll window).
+		if (_dropdownBGWidth != SEARCH_BAR_WIDTH || _dropdownBGHeight != dropdownHeight)
+		{
+			_dropdownBGWidth = SEARCH_BAR_WIDTH;
+			_dropdownBGHeight = dropdownHeight;
+			dropdownBG.makeGraphic(SEARCH_BAR_WIDTH, dropdownHeight, FlxColor.TRANSPARENT);
+			flixel.util.FlxSpriteUtil.drawRoundRect(dropdownBG, 0, 0, SEARCH_BAR_WIDTH, dropdownHeight, 12, 12, FlxColor.fromRGB(25, 25, 35));
+		}
 
 		for (vi in visibleStart...visibleEnd)
 		{
@@ -915,8 +946,7 @@ class FreeplayState extends MusicBeatState
 		{
 			var highlightSlot:Int = dropdownSelected - visibleStart;
 			var highlightY:Float = startY + highlightSlot * DROPDOWN_ITEM_HEIGHT;
-			dropdownHighlight.makeGraphic(SEARCH_BAR_WIDTH - 8, DROPDOWN_ITEM_HEIGHT, FlxColor.TRANSPARENT);
-						flixel.util.FlxSpriteUtil.drawRoundRect(dropdownHighlight, 0, 0, SEARCH_BAR_WIDTH - 8, DROPDOWN_ITEM_HEIGHT, 8, 8, FlxColor.fromRGB(60, 60, 90));
+			// The highlight texture is created once in createSearchBar(); navigation only moves it.
 			dropdownHighlight.setPosition(barX + 4, highlightY);
 			dropdownHighlight.scrollFactor.set();
 			dropdownHighlight.alpha = 0.5;
@@ -1138,7 +1168,8 @@ class FreeplayState extends MusicBeatState
 		songAlphabets = [];
 		songIcons = [];
 		headerAlphabets = new Map();
-		var catalog = FreeplayCatalog.ensureLoaded();
+		// create() already reloaded weeks; avoid repeating the synchronous CNE/mod scan on a cold catalog.
+		var catalog = FreeplayCatalog.ensureLoaded(true);
 		for (entry in catalog)
 		{
 			if (FreeplayCatalog.shouldHideFolder(entry.folder))
@@ -1459,8 +1490,8 @@ class FreeplayState extends MusicBeatState
 			else
 				scoreText.text = Language.getPhrase('personal_best', 'EN İYİ SKOR: {1} (%{2})', [lerpScore, ratingSplit.join('.')]);
 
-			positionHighscore();
-			updateRankDisplay();
+			// The rank/layout is refreshed on selection and difficulty changes;
+			// recalculating it every frame only repeats lookups and text layout.
 
 			if (songs.length > 0)
 			{

@@ -58,3 +58,22 @@ Her optimizasyon aynı cihaz ve aynı mod üzerinde karşılaştırılmalıdır:
 - Uygulamanın sıcaklık ve pil etkisi
 
 Ölçülmeyen bir “optimizasyon” yalnızca davranış değişikliğidir. Özellikle özel GC ve renderer değişiklikleri benchmark sonucu olmadan kararlı branch'e alınmamalıdır.
+
+## Oyun içi update profillemesi
+
+Yerel geliştirme derlemesinde `-D GAMEPLAY_PROFILER` ile `PlayState.update()` sürelerini örnekleyebilirsin:
+
+```bash
+lime test windows -D GAMEPLAY_PROFILER
+```
+
+Profiler menü açılışında `[MenuPerf]` ile klasik ve V-Slice Main Menu/Freeplay toplam oluşturma süresini; klasik menü özel-tarama ve hafta/katalog yükleme alt adımlarını bir kez raporlar. Oyun sırasında yaklaşık her 5 saniyede bir update çağrı sayısından tahmini FPS ve `elapsed` kare aralığının p95/p99/en uzun süresini; ayrıca `PlayState.update()` CPU çalışma süresinin p95/p99/en uzun değerini raporlar. Flixel `super.update`, Psych/V-Slice update callback'leri, kamera güncellemesi ve note spawn/update-event bölümlerinin ortalama/en uzun sürelerini de loglar. Kare başına log basmaz. `elapsed` GPU çizim/senkronizasyon beklemesini de kapsayan kare aralığı tahminidir; GPU süresini tek başına ayırmaz. Karşılaştırmayı aynı chart, modlar, çözünürlük ve ayarlarda; profiler kapalı/açık derlemeler arasında da yap. Profiler define'ı release derlemesine eklenmemelidir.
+
+### Menü tarafında yapılan güvenli iyileştirmeler
+
+- Legacy Freeplay'de dropdown kayarken arka plan bitmap'i her yenilemede yeniden rasterize edilmez; yalnızca ölçüler değişirse yenilenir. Seçim highlight'ı da tekrar oluşturulmak yerine taşınır.
+- Legacy Freeplay'de sabit yüksek-skor paneli konumu ve rank, her kare tekrar hesaplanmaz; seçim/zorluk değişikliğinde güncellenir.
+- Freeplay'e girişte haftalar zaten yenilendiyse soğuk katalog rebuild'i aynı mod/CNE taramasını ikinci kez çalıştırmaz.
+- Yeni V-Slice ana menüsünün per-frame seçenek eşlemesi artık her çağrıda geçici array oluşturmuyor.
+
+Bu değişiklikler menü geçişi ve steady-state menü maliyetlerini hedefler; derleme ve `[MenuPerf]` ölçümüyle doğrulanmalıdır.
